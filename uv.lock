@@ -596,7 +596,7 @@ wheels = [
 
 [[package]]
 name = "mail-check"
-version = "4.33.1"
+version = "5.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

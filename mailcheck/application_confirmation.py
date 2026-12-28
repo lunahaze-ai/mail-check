@@ -12,7 +12,7 @@ import uuid
 import zlib
 from urllib.parse import urlsplit
 
-from . import account_profiles, auto_bid_queue, db, native_sourcing, sourcing_postings
+from . import account_profiles, manual_applications, db, native_sourcing, sourcing_postings
 from .workspaces import current_workspace
 
 SCHEMA = """
@@ -139,7 +139,7 @@ def todo(conn, bidder_id, tab_id=None, before=None, position=None, limit=50):
     if selected not in {account["tab_id"] for account in accounts}:
         raise PermissionError("This candidate assignment is unavailable.")
     tab = native_sourcing.owned(conn, selected, {"role": "bidder", "bidder_id": bidder_id})
-    auto_bid_queue.credential_scope(conn, tab["account_id"], bidder_id)
+    manual_applications.credential_scope(conn, tab["account_id"], bidder_id)
     evidence = statuses(conn, selected)
     rows = conn.execute("""SELECT r.id AS row_id,r.created_at AS created,r.position,l.version,
             COALESCE(r.link_updated_at,r.created_at) AS sort_at,
@@ -182,7 +182,7 @@ def launch(conn, tab, row_id, created_at, bidder_id, operation=None, version=Non
         if tab["bidder_id"] != bidder_id or tab["archived"]:
             raise PermissionError("This candidate assignment is unavailable.")
         account_profiles.require_confirmed(conn, bidder_id, account_id)
-        generation = auto_bid_queue.credential_scope(conn, account_id, bidder_id)
+        generation = manual_applications.credential_scope(conn, account_id, bidder_id)
         row = source(conn, tab_id, row_id)
         if (not row or row["created_at"] != created_at or version is not None and row["version"] != version
                 or created_at <= time.time() - native_sourcing.LIFETIME_SECONDS):
@@ -192,11 +192,11 @@ def launch(conn, tab, row_id, created_at, bidder_id, operation=None, version=Non
         parsed = browser_url(row["value"])
         if not parsed:
             raise ValueError("This job link is unavailable.")
-        queued = auto_bid_queue._manual_job(conn, tab, row_id)
+        queued = manual_applications._manual_job(conn, tab, row_id)
         if queued and queued["category"] != "complex":
             if not operation:
                 raise ValueError("A launch operation is required.")
-            opened = auto_bid_queue.manual_open(conn, tab, row_id, operation_id=operation,
+            opened = manual_applications.manual_open(conn, tab, row_id, operation_id=operation,
                                                job_created_at=created_at, operator=f"bidder:{bidder_id}")
             return {"url": opened["applyUrl"], "queue_attempt": opened["attemptId"]}
         if not native_sourcing.mark_link_opened(conn, tab, row_id, created_at):
@@ -241,7 +241,7 @@ def scoped_attempt(conn, attempt_id, bidder_id, grant):
         raise LookupError("Application attempt not found.")
     tab = native_sourcing.owned(conn, row["tab_id"], {"role": "bidder", "bidder_id": bidder_id})
     if (tab["account_id"] != row["account_id"] or
-            auto_bid_queue.credential_scope(conn, row["account_id"], bidder_id) != row["generation"]):
+            manual_applications.credential_scope(conn, row["account_id"], bidder_id) != row["generation"]):
         raise PermissionError("This candidate assignment is unavailable.")
     return row
 

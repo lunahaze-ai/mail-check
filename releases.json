@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.0.0",
+    "date": "2026-12-28",
+    "title": "One Bid Pilot workspace",
+    "changes": [
+      "Manage shared answers and applicant profiles in Bid Pilot. The legacy Auto-Bid device API and settings have been retired. Manual sourcing and historical receipts remain available."
+    ]
+  },
+  {
     "version": "4.33.1",
     "date": "2026-12-28",
     "title": "Use global answers for every Pilot applicant",

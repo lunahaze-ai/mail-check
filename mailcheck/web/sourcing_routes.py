@@ -149,6 +149,11 @@ class ClearHistory(HistoryScope):
     operation: uuid.UUID
 
 
+def queue_error(error):
+    return JSONResponse({"code": error.code, "error": str(error).replace("_", " ").capitalize()},
+                        status_code=error.status_code)
+
+
 def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
     router = APIRouter()
     from ..sourcing_progress import ProgressStore
@@ -235,7 +240,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
             except ValueError as exc:
                 raise HTTPException(400, str(exc))
 
-    from .. import application_confirmation as confirmation, auto_bid_queue
+    from .. import application_confirmation as confirmation, manual_applications
     import time
 
     class BrowserLaunch(BaseModel):
@@ -261,8 +266,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
     def browser_action(action):
         try:
             return action()
-        except auto_bid_queue.QueueError as exc:
-            from .auto_bid_routes import queue_error
+        except manual_applications.QueueError as exc:
             return queue_error(exc)
         except LookupError:
             raise HTTPException(404, "Application attempt not found.") from None
@@ -350,7 +354,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
     @router.post("/api/browser-confirmation/tabs/{tab_id}/evidence/{evidence_id}/reject")
     def browser_reject(tab_id: int, evidence_id: uuid.UUID, req: Request):
         admin(req)
-        reviewer = req.headers.get("x-offerpath-auto-bid-operator") if gateway_managed else "admin:standalone"
+        reviewer = req.headers.get("x-offerpath-operator") if gateway_managed else "admin:standalone"
         if not reviewer:
             raise HTTPException(403, "Reviewer identity is required.")
         with db.session() as conn, db.atomic_write(conn):
@@ -369,7 +373,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
     @router.post("/api/browser-confirmation/tabs/{tab_id}/evidence/{evidence_id}/accept")
     def browser_accept(tab_id: int, evidence_id: uuid.UUID, req: Request):
         admin(req)
-        reviewer = req.headers.get("x-offerpath-auto-bid-operator") if gateway_managed else "admin:standalone"
+        reviewer = req.headers.get("x-offerpath-operator") if gateway_managed else "admin:standalone"
         if not reviewer:
             raise HTTPException(403, "Reviewer identity is required.")
         with db.session() as conn:
@@ -627,13 +631,12 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
         if identity["role"] == "bidder":
             return f"bidder:{identity['bidder_id']}"
         if gateway_managed:
-            return req.headers.get("x-offerpath-auto-bid-operator")
+            return req.headers.get("x-offerpath-operator")
         return "admin:standalone"
 
     @router.post("/api/sourcing/tabs/{tab_id}/opened")
     def open_link(tab_id: int, body: OpenedLink, req: Request):
-        from .. import auto_bid_queue
-        from .auto_bid_routes import queue_error
+        from .. import manual_applications
 
         try:
             with db.session() as conn, db.atomic_write(conn):
@@ -644,7 +647,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
                         account_profiles.require_confirmed(conn, who["bidder_id"], tab["account_id"])
                     except FileExistsError as exc:
                         raise HTTPException(409, str(exc)) from None
-                result = auto_bid_queue.manual_open(conn, tab, body.row_id, body.job_created_at,
+                result = manual_applications.manual_open(conn, tab, body.row_id, body.job_created_at,
                                                     str(body.operationId) if body.operationId else None, operator(req))
                 if result is not None:
                     return result
@@ -653,20 +656,19 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
                 if not sheets.mark_link_opened(conn, tab, body.row_id, body.job_created_at):
                     raise HTTPException(404, "Job link not found.")
             return {"ok": True}
-        except auto_bid_queue.QueueError as exc:
+        except manual_applications.QueueError as exc:
             return queue_error(exc)
 
     @router.post("/api/sourcing/tabs/{tab_id}/application-outcome")
     def resolve_manual(tab_id: int, body: ManualOutcome, req: Request):
-        from .. import auto_bid_queue
-        from .auto_bid_routes import queue_error
+        from .. import manual_applications
 
         try:
             with db.session() as conn:
                 tab = owned(conn, tab_id, req)
-                return auto_bid_queue.manual_outcome(conn, tab, body.row_id,
+                return manual_applications.manual_outcome(conn, tab, body.row_id,
                     body.model_dump(mode="json", exclude_none=True, exclude={"row_id"}), operator(req))
-        except auto_bid_queue.QueueError as exc:
+        except manual_applications.QueueError as exc:
             return queue_error(exc)
 
     @router.post("/api/sourcing/tabs/{tab_id}/save")
@@ -682,7 +684,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
                 work_date=body.work_date,
                 compact_rows=body.compact_rows,
                 assign_date=body.assign_date,
-                screenshot_reviewer=(req.headers.get("x-offerpath-auto-bid-operator")
+                screenshot_reviewer=(req.headers.get("x-offerpath-operator")
                     if gateway_managed else "admin:standalone") if principal(req)["role"] == "admin" else None,
             ),
             operation=str(body.operation),
@@ -787,13 +789,13 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
                 ).fetchone()[0]
                 context = ' '.join([tab['name'], title, tab['account_label']])
                 try:
-                    from ..auto_bid_queue import row_statuses
+                    from ..manual_applications import row_statuses
                     statuses = row_statuses(conn, tab['id'])
                     for match in sheets.search_rows(conn, dict(tab), words, context):
                         if len(results) < 500:
                             results.append({
                                 **match, "tab_id": tab['id'], "bidder": tab['name'],
-                                **({'auto_bid': statuses[match['row_id']]} if match['row_id'] in statuses else {}),
+                                **({'manual_application': statuses[match['row_id']]} if match['row_id'] in statuses else {}),
                                 "profile": title, "account_id": tab['account_id'],
                                 "refreshed_at": tab['updated_at'],
                             })

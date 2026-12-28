@@ -186,7 +186,7 @@ it("requires a platform hold before navigating an integrated employer link",asyn
   let grant:(value:unknown)=>void=()=>{}
   vi.mocked(request).mockImplementation(async(_,init)=>init?.method==="POST"?
    new Promise(resolve=>{grant=resolve}) as never:
-   {...snapshot,row_created:[null,createdAt,createdAt+1],auto_bid_rows:{a:{queueItemId:"q1",status:"queued"}}} as never)
+   {...snapshot,row_created:[null,createdAt,createdAt+1],application_rows:{a:{queueItemId:"q1",status:"queued"}}} as never)
   mount()
   fireEvent.click(await screen.findByRole("button",{name:"Open application"}))
   expect(tab.location.replace).not.toHaveBeenCalled()

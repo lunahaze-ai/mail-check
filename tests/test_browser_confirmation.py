@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from mailcheck import application_confirmation, auto_bid_queue, db, native_sourcing, payments
+from mailcheck import application_confirmation, manual_applications, db, native_sourcing, payments
 from mailcheck import dashboard_metrics, sourcing_activity, sourcing_verification, teams
 from mailcheck.web.app import create_app
 from tests.test_sourcing_fallbacks import records
@@ -58,7 +58,7 @@ def test_one_admin_action_checks_and_approves_screenshot(
 
     monkeypatch.setattr(db, "session", local_session)
     client = TestClient(create_app(worker_secret="test-worker"))
-    admin = {"x-offerpath-worker": "test-worker", "x-offerpath-auto-bid-operator": "admin:7"}
+    admin = {"x-offerpath-worker": "test-worker", "x-offerpath-operator": "admin:7"}
     bidder = {**admin, "x-offerpath-viewer": "bidder", "x-offerpath-bidder": "1"}
     sheet_path = f"/api/sourcing/tabs/{tab}"
     browser_path = f"/api/browser-confirmation/tabs/{tab}"
@@ -293,7 +293,7 @@ def test_workday_job_can_send_a_screenshot_without_pilot_enrollment(records, mon
     assert application_confirmation.todo(conn, 1, tab_id)["jobs"][0]["decision"] == "pending"
     conn.execute("DELETE FROM bidder_assignments WHERE bidder_id=1 AND account_id=?", (account,))
     conn.commit()
-    with pytest.raises(auto_bid_queue.QueueError, match="assignment_inactive"):
+    with pytest.raises(manual_applications.QueueError, match="assignment_inactive"):
         application_confirmation.scoped_attempt(conn, attempt["attempt"], 1, attempt["grant"])
 
 

@@ -1,15 +1,15 @@
 import {useRef, useState} from "react"
 import {useQueryClient} from "@tanstack/react-query"
 import {request} from "@/lib/api"
-import type {AutoBidRow} from "@/lib/sourcing"
+import type {ApplicationRow} from "@/lib/sourcing"
 
-const labels: Record<AutoBidRow["status"], string> = {
+const labels: Record<ApplicationRow["status"], string> = {
   queued: "Waiting", claimed: "Claimed", exposed: "In progress", submitting: "Submitting",
   needs_verification: "Needs verification", submitted: "Submitted", cancelled: "Cancelled",
 }
 
-export function AutoBidLink({tabId, rowId, createdAt, job, admin = false}: {
-  tabId: number; rowId: string; createdAt?: number | null; job: AutoBidRow; admin?: boolean;
+export function ManualApplicationLink({tabId, rowId, createdAt, job, admin = false}: {
+  tabId: number; rowId: string; createdAt?: number | null; job: ApplicationRow; admin?: boolean;
 }) {
   const client = useQueryClient()
   const operation = useRef<string | null>(null)
@@ -55,7 +55,7 @@ export function AutoBidLink({tabId, rowId, createdAt, job, admin = false}: {
     if (!attempt || active.current || !window.confirm(confirmed)) return
     active.current = true
     try {
-      const result = await request<{status: AutoBidRow["status"]}>(base + "/application-outcome", {
+      const result = await request<{status: ApplicationRow["status"]}>(base + "/application-outcome", {
         method: "POST", body: JSON.stringify({row_id: rowId, operationId: crypto.randomUUID(), attemptId: attempt,
           outcome, evidence: admin ? "operator_reconciliation" : "no_click_tab_closed"}),
       })
@@ -74,7 +74,7 @@ export function AutoBidLink({tabId, rowId, createdAt, job, admin = false}: {
     {currentStatus === "queued" ? <button type="button" onClick={() => void openApplication()} disabled={createdAt == null}>Open application</button> :
       <span>{labels[currentStatus]}</span>}
     {attempt && (currentStatus === "exposed" && job.mode === "manual" || admin && ["exposed","submitting","needs_verification"].includes(currentStatus)) &&
-      <button type="button" onClick={() => void resolve("not_submitted")}>Return to queue</button>}
+      <button type="button" onClick={() => void resolve("not_submitted")}>Reopen for manual review</button>}
     {admin && attempt && ["exposed","submitting","needs_verification"].includes(currentStatus) &&
       <button type="button" onClick={() => void resolve("submitted")}>Record submission</button>}
     {message && <span role="status">{message}</span>}

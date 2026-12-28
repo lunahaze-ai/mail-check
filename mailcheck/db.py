@@ -373,7 +373,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
                     cols = {row[1] for row in conn.execute("PRAGMA table_info(account_profiles)").fetchall()}
                     if cols and "text" not in cols:
                         conn.execute("DROP TABLE IF EXISTS account_profiles")
-                from .auto_bid_queue import SCHEMA as AUTO_BID_SCHEMA, install_triggers as install_auto_bid_triggers
+                from .manual_applications import SCHEMA as MANUAL_APPLICATION_SCHEMA, install_triggers as install_manual_triggers
                 if version < 71:
                     # auto_bid_jobs gained a category column (one-page vs complex
                     # routing); add it to any table that predates that column.
@@ -383,7 +383,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
                 # executescript commits an existing transaction, so execute
                 # these simple DDL statements individually to retain the lock.
                 from .application_confirmation import SCHEMA as BROWSER_CONFIRMATION_SCHEMA
-                for statement in (SCHEMA + READ_SCHEMA + CHECKPOINT_SCHEMA + ASSISTANT_SCHEMA + FOLLOWUP_SCHEMA + PAYMENT_SCHEMA + REPLY_SCHEMA + OUTGOING_SCHEMA + SOURCING_SCHEMA + NATIVE_SCHEMA + PROCESS_SCHEMA + PIPELINE_SCHEMA + ENGINE_SCHEMA + ACTIVITY_SCHEMA + POSTING_SCHEMA + MATCH_EVIDENCE_SCHEMA + ACCOUNT_PROFILE_SCHEMA + AUTO_BID_SCHEMA + BROWSER_CONFIRMATION_SCHEMA).split(";"):
+                for statement in (SCHEMA + READ_SCHEMA + CHECKPOINT_SCHEMA + ASSISTANT_SCHEMA + FOLLOWUP_SCHEMA + PAYMENT_SCHEMA + REPLY_SCHEMA + OUTGOING_SCHEMA + SOURCING_SCHEMA + NATIVE_SCHEMA + PROCESS_SCHEMA + PIPELINE_SCHEMA + ENGINE_SCHEMA + ACTIVITY_SCHEMA + POSTING_SCHEMA + MATCH_EVIDENCE_SCHEMA + ACCOUNT_PROFILE_SCHEMA + MANUAL_APPLICATION_SCHEMA + BROWSER_CONFIRMATION_SCHEMA).split(";"):
                     if statement.strip():
                         conn.execute(statement)
                 _migrate(conn)
@@ -394,7 +394,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
                     if statement.strip():
                         conn.execute(statement)
                 migrate_native(conn)
-                install_auto_bid_triggers(conn)
+                install_manual_triggers(conn)
                 from .realtime.storage import initialize as initialize_realtime
                 initialize_realtime(conn)
                 initialize_activity(conn)

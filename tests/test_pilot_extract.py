@@ -40,7 +40,7 @@ def test_extract_and_reuse(tmp_path, monkeypatch):
     path = "/api/pilot/profiles/1"
     body = {"email":"alex@example.org","revision":""}
     assert client.post(path+"/suggest",json=body).status_code == 403
-    client.headers["x-offerpath-auto-bid-operator"]="admin:1"
+    client.headers["x-offerpath-operator"]="admin:1"
     monkeypatch.setattr(extract.config,"load",lambda:SimpleNamespace(llm=SimpleNamespace(
         base_url="http://127.0.0.1:9999",model="test",use_json_mode=True)))
     def complete(self,system,user,**options):

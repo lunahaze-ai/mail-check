@@ -298,8 +298,7 @@ neither "United Airlines" nor "United Health" when both are known. Links already
 never removed by these rules. The save message names each company, the reason and the date new
 links are accepted again.
 
-Grid entry and CSV import are the only ways job links enter a sheet. The Auto-Bid queue no longer
-accepts links; jobs already in it can still be finished and reconciled.
+Grid entry and CSV import are the only ways job links enter a sheet. Bid Pilot keeps its job links on the local computer. Historical sheet rows retain manual review and receipt tracking.
 
 ### Select and protect rows
 

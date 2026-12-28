@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.0.0 — 2026-12-28
+
+One Bid Pilot workspace
+
+- Manage shared answers and applicant profiles in Bid Pilot. The legacy Auto-Bid device API and settings have been retired. Manual sourcing and historical receipts remain available.
+
 ## 4.33.1 — 2026-12-28
 
 Use global answers for every Pilot applicant

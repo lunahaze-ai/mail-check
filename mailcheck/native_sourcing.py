@@ -433,10 +433,10 @@ def _snapshot(conn, tab, *, compact=False):
     )
     confirmed_times = {r['row_id']: r['confirmed_at'] for r in conn.execute(
         "SELECT e.row_id,e.confirmed_at FROM sourcing_check_activity e JOIN native_rows r ON r.id=e.row_id WHERE r.tab_id=?", (tab['id'],))}
-    from .auto_bid_queue import row_statuses
+    from .manual_applications import row_statuses
     integrated_rows = row_statuses(conn, tab['id'])
     if integrated_rows:
-        result['auto_bid_rows'] = integrated_rows
+        result['application_rows'] = integrated_rows
     from . import application_confirmation
     evidence = application_confirmation.statuses(conn, tab["id"])
     if evidence:

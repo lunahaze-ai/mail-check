@@ -1,4 +1,4 @@
-import {AutoBidLink} from "./auto-bid-link";
+import {ManualApplicationLink} from "./manual-application-link";
 import {ScreenshotReview, screenshotLabels} from "./sourcing-screenshot";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -387,10 +387,10 @@ export function SheetGrid({
             {!rowMode && definition.kind === "link" && renderScreenshotReview(row)}
             {!showAdded && definition.kind === "company" && row.id > 0 && view.queue && rowLifecycle(snapshot, row.id, (_, col) => String(row[String(col)] ?? ""), view.queue.now, view.queue.dayStart).expiring ? (
               <><span className="sheet-expiring" role="img" aria-label="Expiring soon" title="Expiring soon: less than 48 hours left"><Clock3 size={14} aria-hidden="true" /></span><span className="sheet-company-text">{text}</span></>
-            ) : definition.kind === "link" && snapshot.auto_bid_rows?.[snapshot.row_ids[row.id]] &&
-                snapshot.auto_bid_rows[snapshot.row_ids[row.id]].category !== "complex" ? (
-               <AutoBidLink key={snapshot.row_ids[row.id]} tabId={snapshot.id} rowId={snapshot.row_ids[row.id]}
-                 createdAt={snapshot.row_created?.[row.id]} job={snapshot.auto_bid_rows[snapshot.row_ids[row.id]]} admin />
+            ) : definition.kind === "link" && snapshot.application_rows?.[snapshot.row_ids[row.id]] &&
+                snapshot.application_rows[snapshot.row_ids[row.id]].category !== "complex" ? (
+               <ManualApplicationLink key={snapshot.row_ids[row.id]} tabId={snapshot.id} rowId={snapshot.row_ids[row.id]}
+                 createdAt={snapshot.row_created?.[row.id]} job={snapshot.application_rows[snapshot.row_ids[row.id]]} admin />
              ) : definition.kind === "link" && /^https?:\/\//i.test(text) ? (
               <a
                 href={text}

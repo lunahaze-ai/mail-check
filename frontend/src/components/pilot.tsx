@@ -1,3 +1,5 @@
+import "./pilot.css"
+import { Compass, RefreshCw, Check, Users } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, request } from "@/lib/api"
 
@@ -16,8 +18,8 @@ async function readPdf(file?:File){
   })
 }
 type Wait = {email:string, employer:string, ready:boolean}
-const labels:Values = {authorized:"Authorized to work in the US", unrestricted:"All US employers, full time", sponsor:"Needs visa sponsorship", languages:"Spoken languages", english:"English proficiency", salary:"Annual USD range (170000-230000)", notice:"Notice period", remote:"Remote", hybrid:"Hybrid", onsite:"On site", relocation:"Relocation"}
-const contacts:Values = {name:"Full name", phone:"Phone", address:"Mailing address (street, city, TX 77036)", linkedin:"LinkedIn", github:"GitHub", website:"Website", portfolio:"Portfolio"}
+const labels:Values = {authorized:"Authorized to work in the US", unrestricted:"All US employers, full time", sponsor:"Needs visa sponsorship", languages:"Spoken languages", english:"English proficiency", salary:"Annual salary range (USD)", notice:"Notice period", remote:"Remote", hybrid:"Hybrid", onsite:"On site", relocation:"Relocation"}
+const contacts:Values = {name:"Full name", phone:"Phone", address:"Mailing address", linkedin:"LinkedIn", github:"GitHub", website:"Website", portfolio:"Portfolio"}
 
 export default function Pilot(){
   const [index,setIndex] = useState<Index>()
@@ -82,26 +84,45 @@ export default function Pilot(){
     const timer = setInterval(poll,15000)
     return ()=>{active=false;clearInterval(timer)}
   },[])
-  return <section id="pilot" className="settings-section">
-    <h2>Bid Pilot</h2>
-    <p>Keep OfferPath open while applying. Job links and queues stay on this laptop.</p>
+  const configured = index?.accounts.filter(a=>a.revision).length ?? 0
+  function contact(k:string){
+    return <label key={k}>{contacts[k]}
+      <input name={k} required={["name","address"].includes(k)} readOnly={k==="name" && !!person?.revision}
+        placeholder={k==="address"?"Street, city, state and ZIP":k==="name"||k==="phone"?undefined:"https://"}
+        value={current(k)} onChange={e=>update(k,e.target.value)}/>
+      {suggestions[k] && current(k)===suggestions[k] && !original(k) && <small>From profile or résumé</small>}
+    </label>
+  }
+  return <section id="pilot" className="settings-section pilot-panel">
+    <div className="settings-section-title"><span className="section-symbol"><Compass size={18}/></span>
+      <div><h2>Bid Pilot</h2><p>Keep this tab open while applying. Job links and queues stay on your laptop.</p></div>
+    </div>
+    <div className="pilot-card">
+    {index && <div className="pilot-picker">
+      <label htmlFor="pilot-person">Editing</label>
+      <span><Users size={14}/> {configured} of {index.accounts.length} profiles set up</span>
+      <select id="pilot-person" aria-label="Pilot profile" disabled={busy} value={id} onChange={e=>{
+        reset(); setLoading(false); select(Number(e.target.value)); setSame(index.accounts.find(a=>a.id===Number(e.target.value))?.fields?.same ?? false); say("")
+      }}>
+        <option value="0">Global answers</option>
+        <optgroup label="Applicants">{index.accounts.map(a=><option key={a.id} value={a.id}>{a.fields?.name || "Set up"} · {a.email}</option>)}</optgroup>
+      </select>
+    </div>}
+    {!index && !status && <p role="status">Loading your workspace…</p>}
     {offline && <p role="alert">Inbox alerts unavailable. Check your mail manually.</p>}
     <div aria-live="polite">{waits.map((w,i)=><p key={i}><strong>{w.employer || "Application"} · {w.email}</strong> — {w.ready?"Possible verification email found":"Check inbox for verification"}. Review the sender and enter the code in the employer tab.</p>)}</div>
-    {index && <><select aria-label="Pilot profile" disabled={busy} value={id} onChange={e=>{reset(); setLoading(false); select(Number(e.target.value));setSame(index.accounts.find(a=>a.id===Number(e.target.value))?.fields?.same ?? false);say("")}}>
-      <option value="0">Global answers</option>
-      {index.accounts.map(a=><option key={a.id} value={a.id}>{a.fields?.name || "Set up"} · {a.email}</option>)}
-    </select>
+    {index && <>
     {!index.accounts.length && <p>Connect an applicant mailbox to add a profile.</p>}
-    {person && <aside aria-live="polite" style={{padding:"12px 0",display:"grid",gap:8}}>
+    {person && <aside aria-live="polite">
       <strong>{loading?"Reading profile and résumé…":draft?.model?"Local model review":"Profile and résumé"}</strong>
       {draft && <span>{Object.keys(suggestions).length} details found. Review the suggested values before saving.</span>}
       {error && <span role="alert">{error} You can still enter details manually.</span>}
       {draft?.warnings.map(w=><span key={w}>{w}</span>)}
       {conflicts.map(k=><div key={k}>{contacts[k] || labels[k] || "Home address"} · Found {suggestions[k]}. Kept existing value.{" "}
         {!(k==="name" && person.revision) && <button type="button" onClick={()=>update(k,suggestions[k])}>Use suggestion</button>}</div>)}
-      <button type="button" disabled={loading||busy} onClick={()=>refresh(v=>v+1)}>Read profile again</button>
+      <button type="button" disabled={loading||busy} onClick={()=>refresh(v=>v+1)}><RefreshCw size={14}/> Read profile again</button>
     </aside>}
-    <form key={id+"-"+(person?.revision ?? index.defaults.version)} style={{display:"grid",gap:12,marginTop:16}} onSubmit={async e=>{
+    <form key={id+"-"+(person?.revision ?? index.defaults.version)} onSubmit={async e=>{
       e.preventDefault()
       if (busy || loading || draft?.mismatch || (id && !person)) return
       const form = new FormData(e.currentTarget)
@@ -116,27 +137,47 @@ export default function Pilot(){
         }else await api.post("/api/pilot/defaults",{version:index.defaults.version,values:Object.fromEntries(Object.keys(labels).map(k=>[k,get(k)]))})
         await load()
         reset()
-        say("Saved. Refresh Pilot before starting new applications.")
+        say("Saved. Choose Sync now in Pilot.")
       }catch(error){say(error instanceof Error?error.message:"Could not save.")}
       finally{setBusy(false)}
     }}>
       {person && <>
-        {Object.entries(contacts).map(([k,title])=><label key={k}>{title}<input style={{width:"100%"}} name={k} required={["name","address"].includes(k)} readOnly={k==="name" && !!person.revision} value={current(k)} onChange={e=>update(k,e.target.value)}/>{suggestions[k] && current(k)===suggestions[k] && !original(k) && <small>From profile or résumé</small>}</label>)}
-        <label><input type="checkbox" name="same" checked={same} onChange={event=>setSame(event.target.checked)}/> Residence matches mailing address</label>
-        {!same && <label>Home address (leave blank for manual review)<input style={{width:"100%"}} name="home" value={current("home")} onChange={e=>update("home",e.target.value)}/></label>}
-        {draft?.reusable && !file && <label><input type="checkbox" checked={reuse} onChange={e=>setReuse(e.target.checked)}/> Use account résumé · {draft.filename}</label>}
+        <fieldset><legend>Contact details</legend>
+          <div className="pilot-pair">{contact("name")}{contact("phone")}</div>
+          {contact("address")}
+          <label className="pilot-check"><input type="checkbox" name="same" checked={same} onChange={event=>setSame(event.target.checked)}/>Residence matches mailing address</label>
+          {!same && <label>Home address<input name="home" placeholder="Leave blank for manual review" value={current("home")} onChange={e=>update("home",e.target.value)}/></label>}
+        </fieldset>
+        <fieldset><legend>Professional links</legend>
+          <div className="pilot-pair">{["linkedin","github","website","portfolio"].map(contact)}</div>
+        </fieldset>
+        <fieldset><legend>Résumé</legend>
+        {draft?.reusable && !file && <label className="pilot-check"><input type="checkbox" checked={reuse} onChange={e=>setReuse(e.target.checked)}/> Use account résumé · {draft.filename}</label>}
         {draft?.filename && !draft.reusable && !file && <span>Check {draft.filename} or attach a matching PDF up to 2 MB.</span>}
         <label>{person.revision?"Replace résumé (optional)":"Résumé"} · PDF up to 2 MB<input type="file" name="pdf" accept=".pdf" required={!person.revision && !reuse} onChange={e=>{setDraft(undefined);setReuse(false);setFile(e.target.files?.[0])}}/></label>
-        <p>Global answers apply automatically to every applicant.</p>
+        </fieldset>
       </>}
-      {!person && Object.entries(labels).map(([k,label])=><div key={k}>
-        <label>{label} {["languages","english","salary"].includes(k)
-          ? <input name={k} value={current(k)} onChange={e=>update(k,e.target.value)}/>
-          : <select name={k} value={current(k)} onChange={e=>update(k,e.target.value)}><option value="">Manual review</option>
-            {(k==="notice"?["1 week","2 weeks","3 weeks","4 weeks"]:["Yes","No"]).map(v=><option key={v}>{v}</option>)}</select>}</label>
-      </div>)}
-      <button type="submit" disabled={busy||loading||!!draft?.mismatch}>Confirm and save</button>
+      {!person && <>
+        <p>These answers apply to all applicants. Leave a field blank for manual review.</p>
+        {[
+          {title:"Work eligibility",keys:["authorized","unrestricted","sponsor"]},
+          {title:"Language and availability",keys:["languages","english","salary","notice"]},
+          {title:"Work preferences",keys:["remote","hybrid","onsite","relocation"]},
+        ].map(group=><fieldset key={group.title}><legend>{group.title}</legend>
+          {group.keys.map(k=><label className="pilot-answer" key={k}>{labels[k]}
+            {["languages","english","salary"].includes(k)
+              ? <input name={k} placeholder={k==="salary"?"170000 - 230000":"Manual review"} value={current(k)} onChange={e=>update(k,e.target.value)}/>
+              : <select name={k} value={current(k)} onChange={e=>update(k,e.target.value)}><option value="">Manual review</option>
+                {(k==="notice"?["1 week","2 weeks","3 weeks","4 weeks"]:["Yes","No"]).map(v=><option key={v}>{v}</option>)}</select>}
+          </label>)}
+        </fieldset>)}
+      </>}
+      <div className="pilot-save">
+        <span role="status">{status || (person?"Global answers apply automatically.":"Shared across connected browsers.")}</span>
+        <button type="submit" disabled={busy||loading||!!draft?.mismatch}><Check size={16}/>{busy?"Saving…":person?"Save profile":"Save global answers"}</button>
+      </div>
     </form></>}
-    <p role="status">{status}</p>
+    {!index && <p role="alert">{status}</p>}
+    </div>
   </section>
 }

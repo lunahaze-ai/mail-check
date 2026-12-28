@@ -21,7 +21,7 @@ export interface SheetColumn {
   kind: "company" | "role" | "link" | "check" | null;
   width: number;
 }
-export type AutoBidRow = {queueItemId: string; status: 'queued' | 'claimed' | 'exposed' | 'submitting' | 'needs_verification' | 'submitted' | 'cancelled'; category?: string; mode?: string; attemptId?: string; reason?: string}
+export type ApplicationRow = {queueItemId: string; status: 'queued' | 'claimed' | 'exposed' | 'submitting' | 'needs_verification' | 'submitted' | 'cancelled'; category?: string; mode?: string; attemptId?: string; reason?: string}
 export type ScreenshotEvidence = {id: string; decision: "pending" | "accepted" | "rejected" | "on_file"}
 
 export type RefusedCompany = {company: string; reason: "interviewing" | "completed"; links: number; until: string | null; completed?: number}
@@ -51,7 +51,7 @@ export interface Snapshot {
   rows: Cell[][];
   row_ids: string[];
   opened_row_ids?: string[];
-  auto_bid_rows?: Record<string, AutoBidRow>;
+  application_rows?: Record<string, ApplicationRow>;
   screenshot_rows?: Record<string, ScreenshotEvidence>;
   screenshot_review?: boolean;
   screenshot_pilot?: boolean;

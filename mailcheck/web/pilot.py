@@ -17,7 +17,7 @@ ACTIVE = """ FROM accounts a LEFT JOIN pilot_profiles p ON a.id=p.account_id
 
 
 def admin(request: Request, response: Response):
-    actor = request.headers.get("x-offerpath-auto-bid-operator", "")
+    actor = request.headers.get("x-offerpath-operator", "")
     if not actor.startswith("admin:") or request.headers.get("x-offerpath-viewer"):
         raise HTTPException(403, "Admin required")
     response.headers["Cache-Control"] = "private, no-store"

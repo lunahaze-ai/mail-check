@@ -18,7 +18,7 @@ def test_admin_sync(tmp_path, monkeypatch):
     client = TestClient(app)
     url = "/api/pilot/profiles"
     assert client.get(url).status_code == 403
-    client.headers["x-offerpath-auto-bid-operator"] = "admin:1"
+    client.headers["x-offerpath-operator"] = "admin:1"
     assert client.get(url, headers={"x-offerpath-viewer":"bidder"}).status_code == 403
     body = dict(email="test@example.org", revision="", fields=dict(name="Test Person", same=True,
                 address="1 Main, Houston, TX 77036"), overrides={}, pdf=base64.b64encode(b"%PDF-test%%EOF").decode())

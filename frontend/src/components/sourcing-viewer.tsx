@@ -1,4 +1,4 @@
-import {AutoBidLink} from "./auto-bid-link"
+import {ManualApplicationLink} from "./manual-application-link"
 import {ScreenshotLaunch, screenshotLabels} from "./sourcing-screenshot"
 import {usePageState} from "@/lib/page-state"
 import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from "react"
@@ -155,7 +155,7 @@ export default function SourcingViewer({tab,highlightId,highlightRow,initialDay,
     const rowId=snapshot!.row_ids[index],createdAt=snapshot!.row_created?.[index]
     const isOpened=opened.has(rowId)||(createdAt!=null&&opening.get(rowId)===createdAt)
     const evidence=snapshot!.screenshot_rows?.[rowId]
-    const queueJob=snapshot!.auto_bid_rows?.[rowId]
+    const queueJob=snapshot!.application_rows?.[rowId]
     const canLaunch=snapshot!.screenshot_pilot && (!evidence || evidence.decision === "rejected") && createdAt != null &&
       !queueJob && snapshot!.columns.some((column, i) => column.kind === "link" &&
         /^https:\/\/(?:job-)?boards\.greenhouse\.io\/[^/]+\/jobs\/\d+(?:[/?#]|$)/i.test(String(cells[i]?.value))) &&
@@ -165,7 +165,7 @@ export default function SourcingViewer({tab,highlightId,highlightRow,initialDay,
     const cell=cells[col],definition=snapshot!.columns[col]
     const value=text(cell),url=String(cell?.value??""),isLink=definition.kind==="link"&&/^https?:\/\//i.test(url)
     return <td key={definition.id} className={`sheet-${definition.kind}-col`} style={{fontWeight:cell?.style?.bold?700:undefined,fontStyle:cell?.style?.italic?"italic":undefined,textAlign:cell?.style?.align}}>{definition.kind==="check"?<span aria-label={url==="true"?"Checked":"Not checked"}>{url==="true"?"✓":"—"}</span>:isLink?<div className="sourcing-viewer-link">
-     {queueJob && queueJob.category !== "complex" ? <AutoBidLink key={rowId} tabId={tab.id} rowId={rowId} createdAt={createdAt} job={queueJob}/> :
+     {queueJob && queueJob.category !== "complex" ? <ManualApplicationLink key={rowId} tabId={tab.id} rowId={rowId} createdAt={createdAt} job={queueJob}/> :
      <a href={url} target="_blank" rel="noopener noreferrer" title={`${isOpened?"Opened · ":""}${jobSite(value)} · ${url}`} className="sheet-link-site" aria-label={url} aria-describedby={isOpened?openedDescription:undefined} onClick={()=>void openJob(rowId,createdAt)} onAuxClick={event=>{if(event.button===1)void openJob(rowId,createdAt)}}><ExternalLink size={15} aria-hidden="true"/></a>}
      <Button variant="ghost" size="icon" aria-label={`Copy job link ${currentPage*100+offset+1}`} disabled={copying} onClick={()=>void copy(url)}><Copy size={14}/></Button>
     </div>:<>{col===dotColumn&&snapshot!.opened_row_ids&&!isOpened&&<span className="sourcing-unread-dot" data-testid="unread-dot" aria-hidden="true"/>}<span className="sheet-job-text" title={value}>{value}</span></>}</td>

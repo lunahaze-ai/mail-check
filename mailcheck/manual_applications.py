@@ -1,8 +1,4 @@
-"""Auto Bid queue for jobs accepted before intake was removed.
-
-No link enters OfferPath here any more: sheets are the only way in. Jobs already queued can
-still be claimed, finished and reconciled, and their history keeps protecting their rows.
-"""
+"""Manual sourcing safeguards for historical application rows and receipts."""
 import json
 import re
 import time
@@ -15,12 +11,7 @@ from . import sourcing_filters as filters
 from .db import atomic_write
 from .sourcing_postings import specification
 
-LEASE_SECONDS = 120
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS auto_bid_accounts (
- account_id INTEGER NOT NULL, generation TEXT NOT NULL, stream TEXT NOT NULL UNIQUE,
- mode TEXT NOT NULL DEFAULT 'disabled', PRIMARY KEY(account_id,generation)
-);
 CREATE TABLE IF NOT EXISTS auto_bid_jobs (
  id TEXT PRIMARY KEY, account_id INTEGER NOT NULL, generation TEXT NOT NULL,
  posting_key TEXT NOT NULL, source TEXT NOT NULL, source_job_id TEXT, company TEXT NOT NULL,
@@ -101,52 +92,9 @@ def credential_scope(conn, account_id, bidder_id):
     return account["created_at"]
 
 
-def _scope(conn, account_id, bidder_id, account_generation):
-    if bidder_id is None:
-        account = _account(conn, account_id)
-        if not account["enabled"]:
-            raise QueueError("account_disabled",403)
-        generation = account["created_at"]
-    else:
-        generation = credential_scope(conn, account_id, bidder_id)
-    if (bidder_id is not None or account_generation is not None) and generation != account_generation:
-        raise QueueError("account_generation_mismatch", 403)
-    return generation
-
-
-def get_mode(conn, account_id):
-    gen = _account(conn, account_id)["created_at"]
-    row = conn.execute("SELECT mode FROM auto_bid_accounts WHERE account_id=? AND generation=?", (account_id,gen)).fetchone()
-    return row[0] if row else "disabled"
-
-
 def _expire(conn, account_id, gen):
     conn.execute("""UPDATE auto_bid_jobs SET status='queued',reason='lease_expired',attempt=NULL,owner=NULL,mode=NULL,lease=NULL
         WHERE account_id=? AND generation=? AND status='claimed' AND lease<=?""",(account_id,gen,time.time()))
-
-
-def set_mode(conn, account_id, mode):
-    with atomic_write(conn):
-        gen = _account(conn, account_id)["created_at"]
-        current = get_mode(conn, account_id)
-        if mode not in ("disabled","draining","pilot"):
-            raise QueueError("invalid_mode",422)
-        if current == mode:
-            return current
-        if (current,mode) in (("pilot","disabled"),("disabled","draining")):
-            raise QueueError("invalid_mode_transition")
-        _expire(conn, account_id, gen)
-        if mode == "disabled" and conn.execute("""SELECT 1 FROM auto_bid_jobs WHERE account_id=? AND generation=?
-                AND status IN ('claimed','exposed','submitting','needs_verification') LIMIT 1""",(account_id,gen)).fetchone():
-            raise QueueError("unresolved_attempts")
-        conn.execute("""INSERT INTO auto_bid_accounts(account_id,generation,stream,mode) VALUES(?,?,?,?)
-            ON CONFLICT(account_id,generation) DO UPDATE SET mode=excluded.mode""",(account_id,gen,uuid.uuid4().hex,mode))
-        return mode
-
-
-def _pilot(conn, account_id):
-    if get_mode(conn, account_id) != "pilot":
-        raise QueueError("pilot_inactive")
 
 
 def _replay(conn, account_id, generation, operation, payload):
@@ -230,7 +178,8 @@ def _job(conn,account_id,gen,item):
 
 
 def _eligible(conn,job,bidder_id):
-    _pilot(conn,job["account_id"])
+    if not _account(conn,job["account_id"])["enabled"]:
+        raise QueueError("account_disabled")
     tab=conn.execute("""SELECT t.*,b.bidder_id FROM native_tabs t JOIN native_books b ON b.id=t.book_id
         WHERE t.id=? AND t.account_id=? AND t.archived=0""", (job["tab_id"],job["account_id"])).fetchone()
     if not tab or tab["bidder_id"] not in _assigned(conn,job["account_id"]):
@@ -280,72 +229,6 @@ def _attempt(job, attempt, owner, *, admin=False):
         raise QueueError("attempt_conflict")
 
 
-def claim(conn, account_id, queue_item_id, payload, *, bidder_id=None, account_generation=None, device_id=None):
-    op=_uuid(payload.get("operationId"))
-    action=payload.get("action")
-    mode=payload.get("mode") or "single"
-    if action not in ("claim","renew","expose","begin","release") or mode not in ("single","auto"):
-        raise QueueError("invalid_claim",422)
-    if not device_id:
-        raise QueueError("device_required",403)
-    owner="device:"+device_id
-    with atomic_write(conn):
-        gen=_scope(conn,account_id,bidder_id,account_generation)
-        _expire(conn,account_id,gen)
-        job=_job(conn,account_id,gen,queue_item_id)
-        identity=["claim",queue_item_id,owner,payload]
-        prior=_replay(conn,account_id,gen,op,identity)
-        if action!="release":
-            _eligible(conn,job,bidder_id)
-        if prior is not None:
-            if action!="release" and (job["attempt"]!=prior["attemptId"] or job["status"]!=prior["status"]):
-                raise QueueError("attempt_superseded")
-            return prior
-        if action=="claim":
-            if job["status"]!="queued":
-                raise QueueError("item_unavailable")
-            job=_transition(conn,job,"claimed",None,attempt=str(uuid.uuid4()),owner=owner,mode=mode,lease=time.time()+LEASE_SECONDS)
-        else:
-            _attempt(job,payload.get("attemptId"),owner)
-            expected="exposed" if action=="begin" else "claimed"
-            if job["status"]!=expected or action=="begin" and job["mode"]!="auto":
-                raise QueueError("attempt_state_conflict")
-            if action=="renew":
-                job=_transition(conn,job,"claimed",None,attempt=job["attempt"],owner=owner,mode=job["mode"],lease=time.time()+LEASE_SECONDS)
-            elif action=="release":
-                job=_release(conn,job)
-            else:
-                job=_move(conn,job,"submitting" if action=="begin" else "exposed")
-        result=_reply(job)
-        if action=="release":
-            result["attemptId"]=payload["attemptId"]
-        return _remember(conn,account_id,gen,op,identity,result,owner)
-
-
-def _legacy(conn,account_id,gen,payload):
-    if get_mode(conn,account_id)!="disabled":
-        raise QueueError("legacy_requires_disabled")
-    result=payload.get("outcome")
-    if result not in ("submitted","needs_verification"):
-        raise QueueError("invalid_outcome",422)
-    dest=_destination(payload.get("applyUrl"))
-    if not dest:
-        raise QueueError("unsupported_application",422)
-    spec,url=dest
-    key=filters.link_key(url)
-    existing=conn.execute("SELECT * FROM auto_bid_jobs WHERE account_id=? AND generation=? AND posting_key=?",
-                          (account_id,gen,key)).fetchone()
-    if not existing:
-        item=str(uuid.uuid4())
-        conn.execute("""INSERT INTO auto_bid_jobs(id,account_id,generation,posting_key,source,company,role,url,variant,status,reason)
-            VALUES(?,?,?,?,'legacy','','',?,'hosted',?,'legacy_reconciliation')""",(item,account_id,gen,key,url,result))
-    else:
-        item=existing["id"]
-        if existing["status"]!="submitted":
-            _move(conn,existing,result,"legacy_reconciliation")
-    return {"queueItemId":item,"status":_job(conn,account_id,gen,item)["status"]}
-
-
 def _finish(conn,job,result,evidence,*,admin=False,manual=False):
     status=job["status"]
     if status not in ("claimed","exposed","submitting","needs_verification"):
@@ -361,30 +244,6 @@ def _finish(conn,job,result,evidence,*,admin=False,manual=False):
     if result=="submitted" and evidence in ("browser_confirmation","operator_reconciliation") and status!="claimed":
         return _move(conn,job,"submitted",evidence)
     raise QueueError("invalid_evidence",422)
-
-
-def outcome(conn,account_id,payload,*,bidder_id=None,account_generation=None,device_id=None):
-    event=_uuid(payload.get("eventId"))
-    if not device_id:
-        raise QueueError("device_required",403)
-    owner="device:"+device_id
-    with atomic_write(conn):
-        gen=_scope(conn,account_id,bidder_id,account_generation)
-        identity=["outcome",owner,payload]
-        prior=_replay(conn,account_id,gen,event,identity)
-        if prior is not None:
-            return prior
-        if payload.get("action")=="legacy_reconciliation":
-            result=_legacy(conn,account_id,gen,payload)
-        else:
-            job=_job(conn,account_id,gen,payload.get("queueItemId"))
-            _attempt(job,payload.get("attemptId"),owner)
-            evidence=payload.get("evidence")
-            if evidence not in ("browser_confirmation","ambiguous_dispatch","no_click_tab_closed","before_exposure"):
-                raise QueueError("invalid_evidence",422)
-            changed=_finish(conn,job,payload.get("outcome"),evidence)
-            result=_reply(changed)|{"attemptId":job["attempt"]}
-        return _remember(conn,account_id,gen,event,identity,result,owner)
 
 
 def confirm_receipt(conn, row_id, message_id):
@@ -477,61 +336,3 @@ def manual_outcome(conn,tab,row_id,payload,operator):
         if not job:
             raise QueueError("queue_item_not_found",404)
         return _resolve(conn,job,payload,operator)
-
-
-def reconcile(conn,account_id,queue_item_id,payload,operator):
-    with atomic_write(conn):
-        if not isinstance(operator,str) or not operator.startswith("admin:"):
-            raise QueueError("operator_scope",403)
-        gen=_account(conn,account_id)["created_at"]
-        return _resolve(conn,_job(conn,account_id,gen,queue_item_id),payload,operator)
-
-
-def _refresh_waiting(conn, account_id, generation):
-    rules = _rules(conn, account_id)
-    expiry = time.time() - sheets.LIFETIME_SECONDS
-    rows = conn.execute("""SELECT j.*,r.created_at FROM auto_bid_jobs j
-        LEFT JOIN native_rows r ON r.id=j.native_row
-        WHERE j.account_id=? AND j.generation=? AND j.status IN ('queued','claimed')""",
-        (account_id,generation)).fetchall()
-    for row in rows:
-        blocked = _rule(rules, row["company"], row["role"])
-        reason = blocked["reason"] if blocked else None
-        if not reason and (row["created_at"] is None or row["created_at"] <= expiry):
-            reason = "row_unavailable"
-        if reason:
-            _transition(conn, row, "cancelled", reason, attempt=None, owner=None, mode=None)
-
-
-def changes(conn,account_id,cursor="",limit=100,*,bidder_id=None,account_generation=None,device_id=None):
-    if type(limit) is not int or not 1<=limit<=200:
-        raise QueueError("invalid_limit",422)
-    with atomic_write(conn):
-        gen=_scope(conn,account_id,bidder_id,account_generation)
-        meta=conn.execute("SELECT stream,mode FROM auto_bid_accounts WHERE account_id=? AND generation=?",(account_id,gen)).fetchone()
-        if not meta or meta["mode"]=="disabled":
-            raise QueueError("pilot_inactive")
-        seq=0
-        if cursor not in ("",None,0):
-            if not isinstance(cursor,str) or not re.fullmatch(re.escape(meta["stream"])+r"\.[0-9]{1,18}",cursor):
-                raise QueueError("cursor_reset_required")
-            seq=int(cursor.split(".")[1])
-        latest = conn.execute("SELECT coalesce(max(seq),0) FROM auto_bid_events WHERE account_id=? AND generation=?",
-                              (account_id, gen)).fetchone()[0]
-        if seq > latest:
-            raise QueueError("cursor_reset_required")
-        _expire(conn,account_id,gen)
-        _refresh_waiting(conn,account_id,gen)
-        rows=conn.execute("""SELECT e.seq,e.status,e.reason,j.id,j.company,j.role,j.url,j.variant
-            FROM auto_bid_events e JOIN auto_bid_jobs j ON j.id=e.job_id WHERE e.account_id=? AND e.generation=?
-            AND e.status IS NOT NULL AND e.seq>? ORDER BY e.seq LIMIT ?""",(account_id,gen,seq,limit+1)).fetchall()
-        page=[]
-        for r in rows[:limit]:
-            seq=r["seq"]
-            change={"queueItemId":r["id"],"status":r["status"]}
-            if r["reason"]:
-                change["reason"]=r["reason"]
-            if r["status"]=="queued":
-                change.update(company=r["company"],role=r["role"],applyUrl=r["url"],applicationType="one-page",applicationVariant=r["variant"])
-            page.append(change)
-        return {"changes":page,"nextCursor":f"{meta['stream']}.{seq}","hasMore":len(rows)>limit}

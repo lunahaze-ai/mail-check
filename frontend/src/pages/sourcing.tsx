@@ -20,7 +20,7 @@ import {
   Images,
 } from "lucide-react";
 import { api, request } from "@/lib/api";
-import type { AutoBidRow, Index, QueueCounts, Snapshot, Tab } from "@/lib/sourcing";
+import type { ApplicationRow, Index, QueueCounts, Snapshot, Tab } from "@/lib/sourcing";
 import { chicagoDay } from "@/lib/sourcing";
 import { useAuth } from "@/components/auth";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import SourcingViewer from "@/components/sourcing-viewer";
 import SourcingEditor from "@/components/sourcing-editor";
 import SourcingBidderPicker from "@/components/sourcing-bidder-picker";
 import { ScreenshotReviewCount, useScreenshotReviewCounts } from "@/components/sourcing-review-counts";
-import {AutoBidLink} from "@/components/auto-bid-link";
+import {ManualApplicationLink} from "@/components/manual-application-link";
 import SourcingFilters from "@/components/sourcing-filters";
 import SourcingSettings from "@/components/sourcing-settings";
 import ProfileUpdateStep from "@/components/profile-update-step";
@@ -49,7 +49,7 @@ interface SearchResult {
   row: number;
   refreshed_at: number;
   created_at?: number | null;
-  auto_bid?: AutoBidRow;
+  manual_application?: ApplicationRow;
 }
 /** fullToolbar shows the sheet editor's own tool row; the app keeps it hidden. */
 export default function SourcingPage({ fullToolbar = false }: { fullToolbar?: boolean } = {}) {
@@ -327,7 +327,7 @@ export default function SourcingPage({ fullToolbar = false }: { fullToolbar?: bo
                     </td>
                     <td>{r.work_date || "Undated"}</td>
                     <td>
-                      {lockedFor(index.data?.books.flatMap(b => b.tabs).find(t => t.id === r.tab_id)?.account_id) ? "Confirm the account update first" : r.auto_bid && r.auto_bid.category !== "complex" ? <AutoBidLink tabId={r.tab_id} rowId={r.row_id} createdAt={r.created_at} job={r.auto_bid} admin={admin} /> :
+                      {lockedFor(index.data?.books.flatMap(b => b.tabs).find(t => t.id === r.tab_id)?.account_id) ? "Confirm the account update first" : r.manual_application && r.manual_application.category !== "complex" ? <ManualApplicationLink tabId={r.tab_id} rowId={r.row_id} createdAt={r.created_at} job={r.manual_application} admin={admin} /> :
                         /^https?:\/\//i.test(r.link) ? (
                         <a href={r.link} target="_blank" rel="noreferrer">
                           Open job <ExternalLink size={13} />
