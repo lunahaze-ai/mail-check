@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.31.2 — 2026-12-28
+
+Quieter server start
+
+- The server window no longer shows a harmless notice from the RabbitMQ library at startup.
+
 ## 4.31.1 — 2026-12-28
 
 More reliable interview matching

@@ -172,3 +172,13 @@ def test_ctrl_c_while_stopping_kills_instead_of_waiting():
     supervisor.stop(child)
     child.terminate.assert_called_once()
     child.kill.assert_called_once()
+
+
+def test_only_the_known_pika_notice_is_hidden_from_the_server_window():
+    import subprocess
+    import sys
+    code = """import warnings, mailcheck
+exec(compile("import warnings\\nwarnings.warn('BlockingConnection is deprecated and will be removed', DeprecationWarning)\\n"
+             "warnings.warn('something else is deprecated', DeprecationWarning)", 'x', 'exec'), {'__name__': '__main__'})"""
+    shown = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stderr
+    assert "BlockingConnection" not in shown and "something else is deprecated" in shown

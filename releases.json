@@ -1,5 +1,13 @@
 [
   {
+    "version": "4.31.2",
+    "date": "2026-12-28",
+    "title": "Quieter server start",
+    "changes": [
+      "The server window no longer shows a harmless notice from the RabbitMQ library at startup."
+    ]
+  },
+  {
     "version": "4.31.1",
     "date": "2026-12-28",
     "title": "More reliable interview matching",
