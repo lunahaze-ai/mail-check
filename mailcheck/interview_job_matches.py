@@ -98,7 +98,7 @@ def _evidence(conn, event, source):
     urls = {u for raw in _URL.findall(text) if (u := _safe_url(raw.rstrip('.,);]')))}
     dates = [_date(datetime.now(timezone.utc).isoformat()), _date(event.get('start_at')), _date(source.get('source_received_at'))]
     normalized = _normal(text)
-    return {'text': normalized, 'tokens': frozenset(normalized.split()), 'urls': urls, 'cutoff': min(d for d in dates if d)}
+    return {'raw': text, 'text': normalized, 'tokens': frozenset(normalized.split()), 'urls': urls, 'cutoff': min(d for d in dates if d)}
 
 
 def subject(event):

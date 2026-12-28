@@ -1,5 +1,17 @@
 [
   {
+    "version": "4.31.0",
+    "date": "2026-12-28",
+    "title": "Interviews find the bidder who applied",
+    "changes": [
+      "Interviews are still matched to their bidder when the job link was cleaned up after 30 days.",
+      "Matching also uses the application's confirmation email, invitation emails, the employer's email domain, and other forms of the same job link.",
+      "A stage name such as Phone Screen, or a different job title, no longer hides the only bidder who applied to that company.",
+      "Later interview rounds follow the bidder of the earlier round.",
+      "A company that is only mentioned in an invitation for another company no longer counts as a match."
+    ]
+  },
+  {
     "version": "4.30.0",
     "date": "2026-12-28",
     "title": "Interviews per bidder, with pay",

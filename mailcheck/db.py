@@ -15,7 +15,7 @@ from . import config, mail_search
 from .models import Classification, NormalizedMessage
 
 # Version 39 was used by a later-reverted release; do not reuse it.
-SCHEMA_VERSION = 80
+SCHEMA_VERSION = 81
 SHARED_SCHEMA_MIN_VERSION = 50
 
 #: ``INSERT ... RETURNING`` needs SQLite 3.35 (2021). Python 3.11 bundles far
@@ -262,6 +262,9 @@ _MIGRATIONS: list[tuple[str, str, str]] = [
     # When a sourcing row first held a job; the 7-day work queue is measured from it.
     ("native_rows", "created_at", "REAL"),
     ("native_rows", "link_updated_at", "REAL"),
+    # Aged-out completed links keep what an interview months later is matched by.
+    ("sourcing_retained_companies", "role", "TEXT NOT NULL DEFAULT ''"),
+    ("sourcing_retained_companies", "link", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 

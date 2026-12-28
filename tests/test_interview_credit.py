@@ -1,6 +1,5 @@
-"""Interviews credited to the bidder who applied: matching, admin choice, pay and the dashboard split."""
+"""Interviews credited to the bidder who applied: matching, pay and the dashboard split."""
 from datetime import date, datetime, timedelta, timezone
-from unittest.mock import patch
 
 import pytest
 
@@ -101,20 +100,176 @@ def test_an_application_after_the_interview_does_not_count(conn):
     assert owners(conn)[event] is None
 
 
-def test_cheap_first_look_agrees_with_the_full_matcher(conn):
-    from mailcheck import interview_job_matches as matching, interviews
-    names = ["Acme", "Acme Robotics", "Acme Robotica", "The Acme Robotics Group", "Umbrella", "", "Unknown", "Zed"]
+def confirmed(conn, bidder, key, message, received, company="", role="", refs="[]"):
+    """The confirmation email of one checked link."""
+    ack(conn, message, received, company, role, refs)
+    conn.execute("""INSERT INTO sourcing_check_activity(row_id,bidder_id,account_id,detected_at,source,confirmed_at,message_id)
+        VALUES(?,?,1,?,'confirmation',?,?) ON CONFLICT(row_id) DO UPDATE SET confirmed_at=excluded.confirmed_at,message_id=excluded.message_id""",
+        (key, bidder, received, received, message))
+    conn.commit()
+
+
+def ack(conn, message, received, company="", role="", refs="[]", category="application_ack", account=1):
+    conn.execute("INSERT INTO application_receipts(account_id,message_id,received_at,category,company,role,job_refs) VALUES(?,?,?,?,?,?,?)",
+                 (account, message, received, category, company, role, refs))
+    conn.commit()
+
+
+def owner(conn, *args, **kwargs):
+    interview_credit._remembered.clear()
+    event = interview(conn, *args, **kwargs)
+    return owners(conn)[event]
+
+
+def test_an_interview_months_later_still_finds_a_link_that_aged_out(conn):
+    from mailcheck.link_history import expire_links
+    applied(conn, 1, "Acme", link="https://boards.greenhouse.io/acme/jobs/4455667", day="2026-10-01")
+    applied(conn, 2, "Acme", role="Data Analyst", day="2026-10-01")
+    applied(conn, 2, "Globex", checked="false", day="2026-10-01")
+    conn.execute("UPDATE native_rows SET created_at=1")
+    conn.commit()
+    assert expire_links(conn) == 3
+    assert tuple(conn.execute("SELECT company,role,link FROM sourcing_retained_companies WHERE row_id LIKE '1-%'").fetchone()) == (
+        "Acme", "Backend Engineer", "https://boards.greenhouse.io/acme/jobs/4455667")
+    assert owner(conn, "Acme") == 1
+    assert owner(conn, "Acme", role="Data Analyst") == 2
+    assert owner(conn, "Acme", role=None, subject="Chat https://job-boards.greenhouse.io/acme/jobs/4455667?gh_src=x") == 1
+    assert owner(conn, "Globex") is None
+
+
+def test_a_link_that_aged_out_before_roles_were_kept_uses_its_confirmation_email(conn):
+    conn.execute("INSERT INTO sourcing_retained_completions VALUES('old',2,'2026-10-01')")
+    confirmed(conn, 2, "old", "ack-1", "2026-10-01T15:00:00+00:00", "Acme", "Backend Engineer")
+    applied(conn, 1, "Acme", role="Data Analyst")
+    assert owner(conn, "Acme") == 2
+
+
+@pytest.mark.parametrize("role", ["Phone Screen", "Technical interview", "Platform Developer", None])
+def test_a_stage_name_or_other_job_title_does_not_hide_the_only_applicant(conn, role):
+    applied(conn, 1, "Acme")
+    assert owner(conn, "Acme", role=role) == 1
+
+
+def test_the_role_separates_two_bidders_at_one_company(conn):
+    applied(conn, 1, "Acme", role="Senior Frontend Engineer")
+    applied(conn, 2, "Acme", role="Data Scientist")
+    assert owner(conn, "Acme", role="Frontend Engineer") == 1
+    assert owner(conn, "Acme", role="Data Scientist") == 2
+    assert owner(conn, "Acme", role="Recruiter Screen") is None
+    # The invitation email names the job the calendar event leaves out.
+    ack(conn, "invite", "2026-11-28T15:00:00+00:00", "Acme", "Data Scientist", category="interview_invite")
+    assert owner(conn, "Acme", role="Recruiter Screen") == 2
+
+
+def test_the_employers_name_in_the_confirmation_email_counts(conn):
+    applied(conn, 1, "Unknown")
+    confirmed(conn, 1, "1-Unknown-Backend Engineer-2026-11-20", "a", "2026-11-20T18:00:00+00:00", "Acme Robotics", "Backend Engineer")
+    assert owner(conn, "Acme Robotics") == 1
+
+
+def test_an_application_confirmed_after_the_interview_did_not_lead_to_it(conn):
+    applied(conn, 1, "Acme")
+    confirmed(conn, 1, "1-Acme-Backend Engineer-2026-11-20", "late", "2026-12-04T18:00:00+00:00", "Acme", "Backend Engineer")
+    assert owner(conn, "Acme") is None
+
+
+def test_a_missing_confirmation_email_does_not_decide_between_bidders(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Acme")
+    assert owner(conn, "Acme") is None
+    confirmed(conn, 2, "2-Acme-Backend Engineer-2026-11-20", "a", "2026-11-20T18:00:00+00:00", "Acme", "Backend Engineer")
+    assert owner(conn, "Acme") is None
+
+
+def test_a_recent_application_beats_one_from_long_ago(conn):
+    applied(conn, 1, "Acme", day="2026-02-01")
+    applied(conn, 2, "Acme")
+    assert owner(conn, "Acme") == 2
+
+
+def test_an_email_without_a_link_goes_to_the_only_bidder_on_the_profile(conn):
+    ack(conn, "a", "2026-11-20T18:00:00+00:00", "Acme", "Backend Engineer")
+    assert owner(conn, "Acme") is None  # two bidders had the profile
+    conn.execute("UPDATE bidder_assignments SET end_date='2026-11-10' WHERE bidder_id=1")
+    conn.commit()
+    assert owner(conn, "Acme") == 2
+    # A checked link says more than the assignment.
+    applied(conn, 1, "Acme", day="2026-11-09")
+    assert owner(conn, "Acme") == 1
+
+
+def test_the_organizers_domain_names_the_employer(conn):
+    applied(conn, 1, "Acme Robotics")
+    applied(conn, 2, "Globex")
+    event = interview(conn, "Meeting with Jane", role=None)
+    assert owners(conn)[event] is None
+    interview_credit._remembered.clear()
+    conn.execute("UPDATE interview_events SET organizer_email='jane@careers.acme-robotics.com' WHERE id=?", (event,))
+    conn.commit()
+    assert owners(conn)[event] == 1
+
+
+def test_a_company_only_mentioned_in_the_text_is_not_paid_for_another_companys_interview(conn):
+    applied(conn, 1, "Remote")
+    applied(conn, 2, "Hooli")
+    event = interview(conn, "Umbrella", subject="Umbrella remote interview")
+    source = conn.execute("SELECT id FROM interview_sources WHERE event_id=?", (event,)).fetchone()[0]
+    conn.execute("INSERT INTO interview_source_details VALUES(?,'Our customers include Hooli. Remote interview.')", (source,))
+    conn.commit()
+    assert owners(conn)[event] is None
+    assert owner(conn, "Remote") == 1  # as the employer it still counts
+
+
+def test_job_numbers_count_only_within_the_company(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Acme")
+    applied(conn, 2, "Globex")
+    confirmed(conn, 1, "1-Acme-Backend Engineer-2026-11-20", "a", "2026-11-20T18:00:00+00:00", "Acme", refs='["r-12345"]')
+    confirmed(conn, 2, "2-Acme-Backend Engineer-2026-11-20", "b", "2026-11-20T18:00:00+00:00", "Acme", refs='["r-99999"]')
+    confirmed(conn, 2, "2-Globex-Backend Engineer-2026-11-20", "c", "2026-11-20T18:00:00+00:00", "Globex", refs='["r-12345"]')
+    assert owner(conn, "Acme", subject="Interview for R-12345") == 1
+
+
+def test_a_later_round_follows_the_round_whose_bidder_is_known(conn):
+    applied(conn, 1, "Acme", link="https://jobs.example.test/42")
+    applied(conn, 2, "Acme")
+    first = interview(conn, "Acme", "2026-11-25T16:00:00+00:00", subject="https://jobs.example.test/42")
+    second = interview(conn, "Acme", role="Final round")
+    other_job = interview(conn, "Acme", "2027-06-01T16:00:00+00:00")
+    # The first round is outside the week that is asked for.
+    assert week(conn) == [(1, "2026-12-01")]
+    found = owners(conn)
+    assert (found[first], found[second], found[other_job]) == (1, 1, None)
+
+
+def test_an_interview_before_the_application_does_not_follow_a_later_round(conn):
+    applied(conn, 1, "Acme", day="2026-12-05")
+    before, after = interview(conn, "Acme"), interview(conn, "Acme", "2026-12-08T16:00:00+00:00")
+    found = owners(conn)
+    assert (found[before], found[after]) == (None, 1)
+
+
+def test_the_report_reads_only_and_shows_numbers_without_names(conn, tmp_path):
+    from tools.check_interview_matches import report
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme"), interview(conn, "Umbrella")
+    text = report(tmp_path / "mail.db", first=WEEK, last=WEEK + timedelta(days=6))
+    assert "Interviews: 2" in text and "Matched to a bidder: 1 (50%)" in text and "no application found: 1" in text
+    assert not any(name in text for name in ("Acme", "Umbrella", "Alex", "Profile"))
+
+
+def test_the_index_finds_everything_a_full_comparison_finds(conn):
+    from mailcheck import interview_job_matches as matching, pipeline_engine as pipeline
+    names = ["Acme", "Acme Robotics", "Acme Robotica", "The Acme Robotics Group", "Umbrella", "", "Unknown", "Zed", "AcmeRobotics Inc"]
     for name in names:
         applied(conn, 1, name)
-    for company, subject in (("Acme Robotics", ""), ("Interview with Acme", ""), ("Zed", ""), (None, "Umbrella call"), ("Acme Robotcs", "")):
-        event = interview(conn, company, subject=subject)
-        record = dict(conn.execute("SELECT * FROM interview_events WHERE id=?", (event,)).fetchone())
-        sources = interviews.event_sources(conn, event)
-        slow = {m["row_id"] for m in matching.match_jobs(conn, record, sources, limit=100)["matches"]}
-        kept = []
-        with patch.object(interview_credit, "_decide", side_effect=lambda found: kept.append({i["row_id"] for _, i in found})):
-            interview_credit._match(conn, [(record, sources)])
-        assert kept == [slow], company
+    index = interview_credit._Index(interview_credit._applications(conn, 1))
+    known = set(index.by_name)
+    for company in ("acme", "acme robotics", "acme robotcs", "zed", "acme robotics group"):
+        assert index.related(company) == {n for n in known if pipeline._prefixed(n, company) or pipeline._prefixed(company, n)}
+        assert index.exact(company) == {n for n in known if n.replace(" ", "") == company.replace(" ", "")}
+        assert index.misspelled(company) == {n for n in known if min(len(n), len(company)) >= 5
+                                             and matching.SequenceMatcher(None, company, n).ratio() >= .88}
 
 
 def test_weeks_use_chicago_days_without_cancelled_interviews(conn):

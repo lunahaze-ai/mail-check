@@ -35,10 +35,13 @@ def expire_links(conn, now=None):
             conn.executemany('INSERT INTO sourcing_retained_completions VALUES(?,?,?)',
                              [(row['id'], tab_id, row['work_date']) for row in expired if row['id'] in checked])
             if checked and tab['account_id'] is not None:
-                conn.executemany("""INSERT INTO sourcing_retained_companies
-                    SELECT v.row_id,?,trim(v.value) FROM native_cells v JOIN native_columns c ON c.id=v.column_id
+                # The company limit and interview matching still need these after the row is gone.
+                conn.executemany("""INSERT INTO sourcing_retained_companies(row_id,account_id,company,role,link)
+                    SELECT v.row_id,?,trim(v.value),COALESCE((SELECT trim(r.value) FROM native_cells r
+                      JOIN native_columns rc ON rc.id=r.column_id WHERE r.row_id=v.row_id AND rc.kind='role'),''),?
+                    FROM native_cells v JOIN native_columns c ON c.id=v.column_id
                     WHERE v.row_id=? AND c.kind='company' AND trim(v.value)!=''""",
-                    [(tab['account_id'], row_id) for row_id in checked])
+                    [(tab['account_id'], row['value'].strip(), row['id']) for row in expired if row['id'] in checked])
             if checked:
                 for proof in confirmation.approved_checked_applications(conn, tab_id):
                     if proof['row_id'] in checked:
