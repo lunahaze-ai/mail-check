@@ -61,7 +61,7 @@ def management(conn):
     for row in conn.execute("SELECT * FROM bidder_assignments ORDER BY start_date,id"):
         assigned.setdefault(row['bidder_id'], []).append(dict(row))
     members = []
-    for row in conn.execute("SELECT id,name,pay_per_bid,adjustment_percent,wallet_network,wallet_address,disabled_at FROM bidders WHERE removed_at IS NULL ORDER BY name COLLATE NOCASE,id"):
+    for row in conn.execute("SELECT id,name,pay_per_bid,pay_per_interview,adjustment_percent,wallet_network,wallet_address,disabled_at FROM bidders WHERE removed_at IS NULL ORDER BY name COLLATE NOCASE,id"):
         members.append(dict(row, assignments=assigned.get(row['id'], [])))
     return {'today':today().isoformat(), 'bidders':members,
             'accounts':[dict(row) for row in conn.execute("SELECT id,label FROM accounts ORDER BY id")]}
@@ -95,10 +95,11 @@ def bidder_report(report, viewer_id, policy):
     result.pop('unallocated_daily',None)
     result.pop('unallocated_email_daily',None)
     result.pop('deduction_rule',None)
+    result.pop('unmatched_interviews',None)
     result['accounts'] = []
     result['unassigned'] = 0
     rows = []
-    money_fields = ('pay_per_bid','adjustment_percent','gross_amount_cents','deduction_daily',
+    money_fields = ('pay_per_bid','pay_per_interview','interview_amount_cents','adjustment_percent','gross_amount_cents','deduction_daily',
         'deduction_total_cents','calculated_amount_cents','payable_amount_cents','amount_override_cents',
         'override_application_count','wallet_network','wallet_address')
     for original in result['bidders']:
@@ -115,7 +116,9 @@ def bidder_report(report, viewer_id, policy):
             account.pop('received_reply_total',None)
         if row['payment_visible']:
             row['payment'] = dict(row['payment']) if row['payment'] else None
-            if row['payment']:row['payment'].pop('application_count',None)
+            if row['payment']:
+                row['payment'].pop('application_count',None)
+                row['payment'].pop('interview_count',None)
         else:
             for key in money_fields:row.pop(key,None)
             row['payment'] = None
@@ -151,11 +154,17 @@ class BidderBody(BaseModel):
 class RateBody(BaseModel):
     pay_per_bid: Decimal = Field(ge=0,le=100,decimal_places=6)
     adjustment_percent: Decimal = Field(default=Decimal('20'),ge=0,le=1000,decimal_places=4)
+    #: USD for each interview credited to the bidder; null stops paying for interviews.
+    pay_per_interview: Decimal | None = Field(default=None,ge=0,le=10000,decimal_places=2)
 
 
 def save_rate(conn,bidder_id,body):
     bidder(conn,bidder_id)
     conn.execute('UPDATE bidders SET pay_per_bid=?,adjustment_percent=? WHERE id=?',(str(body.pay_per_bid),str(body.adjustment_percent),bidder_id))
+    # A page opened before this option existed does not send it; its save must not clear the rate.
+    if 'pay_per_interview' in body.model_fields_set:
+        rate=body.pay_per_interview
+        conn.execute('UPDATE bidders SET pay_per_interview=? WHERE id=?',(str(rate) if rate else None,bidder_id))
 
 
 def calculate_amount(pay_per_bid,count,adjustment_percent):
@@ -280,8 +289,8 @@ def edit_payment(conn,bidder_id,body):
     previous=current['payment']
     if not previous:raise ValueError('No recorded payment exists for this bidder and week')
     if previous['revision']!=body.expected_revision:raise ValueError('This payment was edited elsewhere. Refresh and review before saving.')
-    updated={**previous,'application_count':current['payroll_application_count'],'amount_cents':int(body.amount*100),'note':body.note.strip(),'revision':previous['revision']+1}
-    changed=conn.execute('UPDATE bidder_payments SET amount_cents=?,application_count=?,note=?,revision=revision+1 WHERE id=? AND revision=?',(updated['amount_cents'],updated['application_count'],updated['note'],previous['id'],body.expected_revision))
+    updated={**previous,'application_count':current['payroll_application_count'],'interview_count':current['interview_total'],'amount_cents':int(body.amount*100),'note':body.note.strip(),'revision':previous['revision']+1}
+    changed=conn.execute('UPDATE bidder_payments SET amount_cents=?,application_count=?,interview_count=?,note=?,revision=revision+1 WHERE id=? AND revision=?',(updated['amount_cents'],updated['application_count'],updated['interview_count'],updated['note'],previous['id'],body.expected_revision))
     if changed.rowcount!=1:raise ValueError('This payment changed. Refresh and review before saving.')
     conn.execute('INSERT INTO bidder_payment_edits(payment_id,edited_at,before_json,after_json) VALUES(?,?,?,?)',(previous['id'],datetime.now(timezone.utc).isoformat(),json.dumps(previous),json.dumps(updated)))
 
@@ -561,6 +570,8 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         for who, count in shares.items():
             account_allocations[who, account_id, day] = count
             allocations[who, day] = allocations.get((who, day), 0) + count
+    from .interview_credit import credited_interviews, interview_pay
+    interviews = credited_interviews(conn, start, end)
     account_labels = {a["id"]: a["label"] for a in conn.execute("SELECT id,label FROM accounts ORDER BY label")}
     bidders = []
     for row in conn.execute("SELECT * FROM bidders WHERE removed_at IS NULL AND (? IS NULL OR id=?) ORDER BY name", (bidder_id,bidder_id)):
@@ -589,7 +600,12 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         override=overrides.get(row['id'])
         verified_daily = [sum(account['verified_daily'][i] for account in breakdown) for i in range(7)]
         payroll_count = sum(verified_daily)
+        interview_days = [day for who, day in interviews if who == row['id']]
+        interview_amount = interview_pay(row['pay_per_interview'], len(interview_days))
         gross = calculate_amount(row['pay_per_bid'],payroll_count,row['adjustment_percent'])
+        # The adjustment applies to links only; interviews pay their plain rate.
+        if gross is not None:
+            gross += interview_amount
         below_minimum = [bool(rule['minimum_daily'] > 0
             and date.fromisoformat(day) < current_day
             and date.fromisoformat(day).weekday() < 5
@@ -605,6 +621,8 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         bidders.append({"id": row["id"], "name": row["name"],
             **({"wallet_network":row["wallet_network"],"wallet_address":row["wallet_address"]} if admin else {}),
             "pay_per_bid":row['pay_per_bid'],"adjustment_percent":row['adjustment_percent'],
+            "pay_per_interview":row['pay_per_interview'],"interview_amount_cents":interview_amount,
+            "interview_daily":[interview_days.count(day) for day in dates],"interview_total":len(interview_days),
             "gross_amount_cents":gross,"below_minimum_daily":below_minimum,
             "deduction_daily":deduction_daily,"deduction_total_cents":deduction_total,
             "calculated_amount_cents":calculated,"payable_amount_cents":payable,
@@ -636,6 +654,7 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         "checked_daily": [sum(b["checked_daily"][i] for b in bidders) for i in range(7)],
         "unassigned": sum(count for (account_id, day), count in unique_emails.items()
                           if not owners_by_day.get((account_id, day))) if admin else 0,
+        "unmatched_interviews": sum(who is None for who, _ in interviews) if admin else 0,
         "accounts": [{"id": identity, "label": label} for identity, label in account_labels.items()] if admin else []}
 
 
@@ -750,5 +769,5 @@ def record_payment(conn, bidder_id: int, body: PayBody):
         raise ValueError("Counts changed. Refresh and review before recording payment.")
     if row["payment"]:
         raise ValueError("Payment already recorded for this bidder and week")
-    conn.execute("INSERT INTO bidder_payments(bidder_id,week_start,application_count,amount_cents,paid_at,note) VALUES(?,?,?,?,?,?)",
-        (bidder_id,start.isoformat(),row["payroll_application_count"],int(body.amount * 100),datetime.now(timezone.utc).isoformat(),body.note.strip()))
+    conn.execute("INSERT INTO bidder_payments(bidder_id,week_start,application_count,interview_count,amount_cents,paid_at,note) VALUES(?,?,?,?,?,?,?)",
+        (bidder_id,start.isoformat(),row["payroll_application_count"],row["interview_total"],int(body.amount * 100),datetime.now(timezone.utc).isoformat(),body.note.strip()))

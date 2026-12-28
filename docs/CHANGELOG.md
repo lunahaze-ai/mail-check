@@ -2,6 +2,14 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.30.0 — 2026-12-28
+
+Interviews per bidder, with pay
+
+- Choose one profile under Profile quality, Interviews, to see which bidder got each interview, per day and per week.
+- Bidder management shows each bidder's interviews this week next to Checked, and the number not matched to any bidder.
+- Set a pay per interview for each bidder. It is shown next to the payment and included in the total.
+
 ## 4.29.2 — 2026-12-24
 
 Calendar refresh gets only what changed

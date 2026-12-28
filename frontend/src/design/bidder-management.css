@@ -153,6 +153,7 @@
 :root body .app-frame .bm-page .payment-table { font-variant-numeric:tabular-nums; }
 :root body .app-frame .bm-page .payment-table thead th { height:36px; padding:0 12px; white-space:nowrap; font-size:12.5px; font-weight:500; vertical-align:middle; }
 :root body .app-frame .bm-page .payment-table thead th small { display:inline; margin-left:4px; }
+:root body .app-frame .bm-page .payment-table thead th:last-child small { display:block; margin:1px 0 0; }
 :root body .app-frame .bm-page .payment-table tbody :is(th,td), :root body .app-frame .bm-page .payment-table tfoot :is(th,td) { height:38px; padding:0 12px; vertical-align:middle; }
 :root body .app-frame .bm-page .payment-table tbody th .payment-row-total { display:none; }
 :root body .app-frame .bm-page .payment-table :is(th,td).payment-today { background:color-mix(in srgb,var(--primary) 6%,transparent); }
@@ -188,6 +189,7 @@
 /* Match the app-wide table rule's strength so this page's denser rows apply. */
 :root body .app-frame.app-frame.app-frame .bm-page .payment-table tbody :is(td,th),
 :root body .app-frame.app-frame.app-frame .bm-page .payment-table tfoot :is(td,th) { height:38px; padding:0 12px; }
+:root body .app-frame.app-frame.app-frame .bm-page .payment-table tbody td:has(.payment-rate-line) { padding-block:6px; }
 :root body .app-frame.app-frame.app-frame .bm-page .payment-table tr.payment-account-detail :is(td,th) { height:32px; }
 :root body .app-frame.app-frame.app-frame .bm-page .payment-table tr.payment-account-detail th { padding-left:40px; }
 :root body .app-frame.app-frame.app-frame .bm-page .payment-table thead th { padding:0 12px; }

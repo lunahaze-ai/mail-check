@@ -889,7 +889,7 @@ def event_sources(conn, event_id: int) -> list[dict]:
     return [dict(r) for r in conn.execute(f"SELECT s.*, a.label AS account_label,a.email AS account_email,a.enabled AS account_enabled FROM interview_sources s JOIN accounts a ON a.id=s.account_id WHERE s.event_id IN ({marks}) ORDER BY julianday(s.source_received_at) DESC,s.id DESC", ids)]
 
 
-def list_events(conn, *, account: str | None=None, status: str | None=None, company: str | None=None, now=None) -> list[dict]:
+def list_events(conn, *, account: str | None=None, status: str | None=None, company: str | None=None, now=None, since=None, until=None) -> list[dict]:
     # Date-window filtering and aggregates operate on event records only, never mail bodies.
     rows = conn.execute("""SELECT e.* FROM interview_events e WHERE NOT EXISTS (SELECT 1 FROM interview_event_removals r WHERE r.event_id=e.id) AND EXISTS (
       SELECT 1 FROM interview_sources s JOIN accounts a ON a.id=s.account_id
@@ -898,7 +898,10 @@ def list_events(conn, *, account: str | None=None, status: str | None=None, comp
       AND (s.external_message_id LIKE 'graph-event:%' OR NOT EXISTS (
         SELECT 1 FROM interview_sources native JOIN accounts na ON na.id=native.account_id
         WHERE native.event_id=e.id AND na.enabled=1 AND native.external_message_id LIKE 'graph-event:%')))
-      AND (? IS NULL OR e.company=?) ORDER BY e.start_at IS NULL,e.start_at,e.id""", (account,account,company,company))
+      AND (? IS NULL OR e.company=?)
+      AND (? IS NULL OR julianday(e.start_at)>=julianday(?)) AND (? IS NULL OR julianday(e.start_at)<julianday(?))
+      ORDER BY e.start_at IS NULL,e.start_at,e.id""", (account,account,company,company,
+        *[value.isoformat() if value else None for value in (since,since,until,until)]))
     result = []
     for row in _visible_copies([dict(row) for row in rows]):
         value = display_event(dict(row), now=now)

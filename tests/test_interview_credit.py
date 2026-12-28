@@ -1,0 +1,222 @@
+"""Interviews credited to the bidder who applied: matching, admin choice, pay and the dashboard split."""
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
+
+import pytest
+
+from mailcheck import config, dashboard_metrics, db, interview_credit, payments
+from mailcheck.web.app import create_app
+from tests.web_client import TestClient
+
+WEEK = date(2026, 11, 30)  # Monday; closed before TODAY
+TODAY = date(2026, 12, 9)
+
+
+@pytest.fixture
+def conn(tmp_path, monkeypatch):
+    path = tmp_path / "mail.db"
+    for name, value in (("db_path", path), ("config_dir", tmp_path), ("config_path", tmp_path / "config.toml")):
+        monkeypatch.setattr(config, name, lambda value=value: value)
+    monkeypatch.setattr(payments, "today", lambda: TODAY)
+    interview_credit._remembered.clear()
+    conn = db.connect(path)
+    for index, name in enumerate(("Alex", "Blair"), 1):
+        aid = db.add_account(conn, label=f"Profile {index}", email=f"p{index}@example.test")
+        conn.execute("INSERT INTO bidders(id,name,created_at,pay_per_bid,adjustment_percent) VALUES(?,?,'2026-01-01','0.05','20')", (index, name))
+        conn.execute("INSERT INTO native_books(id,bidder_id,title) VALUES(?,?,'Applications')", (index, index))
+        conn.execute("INSERT INTO bidder_assignments(bidder_id,account_id,account_label,start_date) VALUES(?,1,'Profile 1','2026-11-01')", (index,))
+        conn.execute("INSERT INTO native_tabs(id,book_id,account_id,account_label,title,updated_at) VALUES(?,?,1,'Profile 1','Jobs',0)", (index, index))
+        for position, kind in enumerate(("company", "role", "link", "check")):
+            conn.execute("INSERT INTO native_columns(id,tab_id,position,title,kind) VALUES(?,?,?,?,?)", (f"{index}-{kind}", index, position, kind, kind))
+        assert aid == index
+    conn.commit()
+    yield conn
+    conn.close()
+
+
+def applied(conn, bidder, company, role="Backend Engineer", checked="true", day="2026-11-20", link=None):
+    key = f"{bidder}-{company}-{role}-{day}"
+    conn.execute("INSERT INTO native_rows(id,tab_id,position,work_date) VALUES(?,?,0,?)", (key, bidder, day))
+    for kind, value in (("company", company), ("role", role), ("link", link or f"https://jobs.example.test/{key.replace(' ', '-')}"), ("check", checked)):
+        conn.execute("INSERT INTO native_cells(row_id,column_id,value) VALUES(?,?,?)", (key, f"{bidder}-{kind}", value))
+    conn.commit()
+
+
+def interview(conn, company, start="2026-12-01T16:00:00+00:00", role="Backend Engineer", accounts=(1,), status="Scheduled", subject=""):
+    event = conn.execute("""INSERT INTO interview_events(company,role,status,start_at,needs_review,created_at,updated_at)
+        VALUES(?,?,?,?,0,'2026-01-01','2026-01-01')""", (company, role, status, start)).lastrowid
+    for account in accounts:
+        conn.execute("INSERT INTO interview_sources(event_id,account_id,external_message_id,source_subject) VALUES(?,?,?,?)", (event, account, f"m{event}-{account}", subject))
+    conn.commit()
+    return event
+
+
+def owners(conn):
+    from mailcheck import interviews
+    return interview_credit.credits(conn, interviews.list_events(conn))
+
+
+def week(conn, monday=WEEK):
+    return interview_credit.credited_interviews(conn, monday, monday + timedelta(days=6))
+
+
+def test_the_bidder_who_applied_gets_the_interview(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Globex")
+    applied(conn, 2, "Initech", checked="false")
+    first, second = interview(conn, "Acme Inc"), interview(conn, "Globex")
+    unchecked, unknown = interview(conn, "Initech"), interview(conn, "Umbrella")
+    found = owners(conn)
+    assert found[first] == 1
+    assert found[second] == 2
+    # A saved but unchecked link is not an application.
+    assert found[unchecked] is None and found[unknown] is None
+
+
+def test_two_possible_bidders_are_left_unmatched_unless_the_evidence_is_better(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Acme")
+    applied(conn, 1, "Globex", link="https://jobs.example.test/42")
+    applied(conn, 2, "Globex")
+    tie = interview(conn, "Acme")
+    linked = interview(conn, "Globex", subject="Your interview https://jobs.example.test/42")
+    found = owners(conn)
+    assert found[tie] is None
+    assert found[linked] == 1
+
+
+def test_weak_evidence_is_enough_but_a_meeting_service_is_not_an_employer(conn):
+    applied(conn, 1, "Hooli")
+    applied(conn, 2, "Google")
+    named = interview(conn, "Intro call", role=None, subject="Intro call with Hooli")
+    service = interview(conn, "Recruiter chat", role=None, subject="Join with Google Meet")
+    found = owners(conn)
+    assert found[named] == 1
+    assert found[service] is None
+
+
+def test_an_application_after_the_interview_does_not_count(conn):
+    applied(conn, 1, "Acme", day="2026-12-05")
+    event = interview(conn, "Acme")
+    assert owners(conn)[event] is None
+
+
+def test_cheap_first_look_agrees_with_the_full_matcher(conn):
+    from mailcheck import interview_job_matches as matching, interviews
+    names = ["Acme", "Acme Robotics", "Acme Robotica", "The Acme Robotics Group", "Umbrella", "", "Unknown", "Zed"]
+    for name in names:
+        applied(conn, 1, name)
+    for company, subject in (("Acme Robotics", ""), ("Interview with Acme", ""), ("Zed", ""), (None, "Umbrella call"), ("Acme Robotcs", "")):
+        event = interview(conn, company, subject=subject)
+        record = dict(conn.execute("SELECT * FROM interview_events WHERE id=?", (event,)).fetchone())
+        sources = interviews.event_sources(conn, event)
+        slow = {m["row_id"] for m in matching.match_jobs(conn, record, sources, limit=100)["matches"]}
+        kept = []
+        with patch.object(interview_credit, "_decide", side_effect=lambda found: kept.append({i["row_id"] for _, i in found})):
+            interview_credit._match(conn, [(record, sources)])
+        assert kept == [slow], company
+
+
+def test_weeks_use_chicago_days_without_cancelled_interviews(conn):
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme", "2026-12-07T05:30:00+00:00")  # 23:30 Sunday in Chicago
+    interview(conn, "Acme", "2026-12-07T06:30:00+00:00")
+    interview(conn, "Acme", "2026-12-02T16:00:00+00:00", status="Cancelled")
+    assert week(conn) == [(1, "2026-12-06")]
+    assert week(conn, WEEK + timedelta(days=7)) == [(1, "2026-12-07")]
+
+
+def save_rate(conn, bidder, **values):
+    payments.save_rate(conn, bidder, payments.RateBody(pay_per_bid="0.05", adjustment_percent="20", **values))
+    conn.commit()
+
+
+def row(conn, bidder=1, monday=WEEK):
+    return next(b for b in payments.report(conn, monday, admin=True)["bidders"] if b["id"] == bidder)
+
+
+def test_interviews_are_paid_only_once_a_rate_is_set_and_are_part_of_the_total(conn):
+    for index in range(10):
+        applied(conn, 1, f"Company {index}", day="2026-12-01")
+        # Pay counts links with a matched confirmation email.
+        conn.execute("""INSERT INTO sourcing_check_activity(row_id,bidder_id,account_id,detected_at,source,confirmed_at,message_id)
+            VALUES(?,1,1,'2026-12-01T17:00:00+00:00','test','2026-12-01T17:00:00+00:00',?)
+            ON CONFLICT(row_id) DO UPDATE SET confirmed_at=excluded.confirmed_at,message_id=excluded.message_id""", (f"1-Company {index}-Backend Engineer-2026-12-01", index + 1))
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme"), interview(conn, "Acme", "2026-12-03T16:00:00+00:00")
+    before = row(conn)
+    assert before["interview_daily"] == [0, 1, 0, 1, 0, 0, 0] and before["interview_total"] == 2
+    assert (before["interview_amount_cents"], before["gross_amount_cents"]) == (0, 60)
+    save_rate(conn, 1, pay_per_interview="0.50")
+    after = row(conn)
+    # 10 links x $0.05 + 20% = $0.60; the adjustment does not touch the 2 x $0.50 interviews.
+    assert after["interview_amount_cents"] == 100
+    assert after["gross_amount_cents"] == after["calculated_amount_cents"] == after["payable_amount_cents"] == 160
+    # An older page that does not know the option keeps it; blank or zero turns it off.
+    save_rate(conn, 1)
+    assert row(conn)["pay_per_interview"] == "0.50"
+    save_rate(conn, 1, pay_per_interview=None)
+    assert row(conn)["gross_amount_cents"] == 60 and row(conn)["pay_per_interview"] is None
+
+
+def test_deductions_come_off_the_total_including_interviews(conn):
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme")
+    save_rate(conn, 1, pay_per_interview="5")
+    payments.save_deduction_rule(conn, payments.DeductionRuleBody(minimum_daily=1, deduction_amount="0.50"))
+    paid = row(conn)
+    assert (paid["gross_amount_cents"], paid["deduction_total_cents"], paid["calculated_amount_cents"]) == (500, 250, 250)
+
+
+def test_recorded_payment_keeps_its_amount_and_interview_count(conn):
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme")
+    save_rate(conn, 1, pay_per_interview="0.50")
+    body = dict(week=WEEK, expected_count=0, expected_calculated_amount_cents=50, amount="0.50")
+    payments.record_payment(conn, 1, payments.PayBody(**body))
+    # The interview is cancelled after the payment was recorded.
+    conn.execute("UPDATE interview_events SET status='Cancelled'")
+    conn.commit()
+    changed = row(conn)
+    assert (changed["payment"]["interview_count"], changed["payable_amount_cents"]) == (1, 50)
+    assert changed["interview_total"] == 0
+    with pytest.raises(ValueError, match="Calculated amount changed"):
+        payments.edit_payment(conn, 1, payments.EditPayBody(**body, expected_revision=0))
+    payments.edit_payment(conn, 1, payments.EditPayBody(**{**body, "expected_calculated_amount_cents": 0, "amount": "0"}, expected_revision=0))
+    assert row(conn)["payment"]["interview_count"] == 0
+
+
+def test_dashboard_splits_a_profile_by_bidder_and_adds_up(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Globex")
+    shared = interview(conn, "Acme", accounts=(1, 2))
+    interview(conn, "Globex", "2026-12-08T16:00:00+00:00"), interview(conn, "Umbrella", "2026-12-08T17:00:00+00:00")
+    now = datetime(2026, 12, 9, 18, tzinfo=timezone.utc)
+    profiles = dashboard_metrics.report(conn, weeks=4, now=now)["profiles"]
+    profile = next(p for p in profiles["series"] if p["id"] == 1)
+    parts = profile["interview_bidders"]
+    assert [(p["id"], p["name"]) for p in parts] == [(1, "Alex"), (2, "Blair"), (None, "")]
+    assert [p["points"][-2:] for p in parts] == [[1, 0], [0, 1], [0, 1]]
+    for grain, own in (("points", profile["points"]), ("daily", profile["daily"])):
+        assert [None if all(v is None for v in values) else sum(values) for values in zip(*[p[grain] for p in parts])] == own["interviews"]
+    # The shared interview shows its bidder on the other profile too.
+    assert next(p for p in profiles["series"] if p["id"] == 2)["interview_bidders"][0]["name"] == "Alex"
+    assert shared
+    assert "interview_bidders" not in dashboard_metrics.report(conn, weeks=4, now=now, admin=False)["profiles"]["series"][0]
+
+
+def test_what_a_bidder_may_see(conn):
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme"), interview(conn, "Umbrella")
+    save_rate(conn, 1, pay_per_interview="0.50")
+    report = TestClient(create_app()).get(f"/api/payments?week={WEEK}&refresh=false").json()
+    assert report["unmatched_interviews"] == 1
+    assert [b["interview_total"] for b in report["bidders"]] == [1, 0]
+    policy = {"payment_visible": False, "other_work_visible": True}
+    seen = payments.bidder_report(payments.report(conn, WEEK, read_only=True), 1, policy)
+    assert "unmatched_interviews" not in seen
+    assert [b["interview_total"] for b in seen["bidders"]] == [1, 0]
+    assert all("interview_amount_cents" not in b and "pay_per_interview" not in b for b in seen["bidders"])
+    shown = payments.bidder_report(payments.report(conn, WEEK, read_only=True), 1, {**policy, "payment_visible": True})
+    own, other = shown["bidders"]
+    assert own["pay_per_interview"] == "0.50" and "pay_per_interview" not in other and "interview_amount_cents" not in other

@@ -101,6 +101,77 @@ def _evidence(conn, event, source):
     return {'text': normalized, 'tokens': frozenset(normalized.split()), 'urls': urls, 'cutoff': min(d for d in dates if d)}
 
 
+def subject(event):
+    """The normalized company and role words of an interview."""
+    return _company(event.get('company')), _tokens(event.get('role'))
+
+
+def judge(wanted, evidences, row):
+    """(rank, match) when this sheet row may be the application behind the interview, else None."""
+    company, role = wanted
+    link = _safe_url(row['link'])
+    if not link:
+        return None
+    candidate_company = _company(row['company'])
+    candidate_role = _tokens(row['role'])
+    applied = str(row['checked'] or '').lower() == 'true'
+    overlap = len(role & candidate_role)
+    role_match = bool(overlap and overlap / max(1, min(len(role), len(candidate_role))) >= .5)
+    role_specialties = role - _BROAD_ROLE
+    candidate_specialties = candidate_role - _BROAD_ROLE
+    role_conflict = bool(role and candidate_role and not overlap or
+                         role_specialties and candidate_specialties and not (role_specialties & candidate_specialties))
+    exact_company = bool(company and company == candidate_company)
+    fuzzy = bool(company and candidate_company and min(len(company),len(candidate_company)) >= 5 and SequenceMatcher(None, company, candidate_company).ratio() >= .88)
+    company_related = bool(exact_company or fuzzy or (company and candidate_company and
+        ((' ' + company + ' ') in (' ' + candidate_company + ' ') or
+         (' ' + candidate_company + ' ') in (' ' + company + ' '))))
+    company_conflict = bool(company and candidate_company and company not in _GENERIC_COMPANY
+                            and candidate_company not in _GENERIC_COMPANY and not company_related)
+    best = None
+    for evidence in evidences:
+        explicit = link in evidence['urls']
+        phrase = bool(candidate_company and len(candidate_company) >= 3 and (' '+candidate_company+' ') in (' '+evidence['text']+' '))
+        text_role = bool(candidate_role & evidence['tokens'])
+        meaningful_company = candidate_company and candidate_company not in _GENERIC_COMPANY
+        company_evidence = meaningful_company and (exact_company or phrase or (fuzzy and role_match))
+        if not (explicit or (company_evidence and (not role or role_match or text_role))):
+            continue
+        confirmed = _date(row['confirmed_at'])
+        work = _date(row['work_date'])
+        observed = _date(row['detected_at']) if applied else None
+        day = confirmed or (work if work and work <= evidence['cutoff'] else observed)
+        if day and day > evidence['cutoff']:
+            continue
+        if not day and work:
+            continue
+        if not day and not (explicit or exact_company and role_match):
+            continue
+        strong = bool(day and (explicit or exact_company and role_match) and not role_conflict and not company_conflict)
+        reasons = ['Matching job URL'] if explicit else [('Matching company' if exact_company else 'Company mentioned in invitation' if phrase else 'Similar company name')]
+        if not explicit and (role_match or text_role):
+            reasons.append('Matching role')
+        elif not explicit:
+            reasons.append('Invitation role unavailable')
+        if company_conflict:
+            reasons.append('Company differs from invitation')
+        if role_conflict:
+            reasons.append('Role differs from invitation')
+        if day is None:
+            reasons.append('Application date unavailable')
+        if not applied:
+            reasons.append('Saved link; application unverified')
+        score = (100 if explicit else 70 if exact_company else 55 if phrase else 45) + (10 if role_match else 0)
+        rank = (score, int(applied), day.isoformat() if day else '', row['row_id'])
+        item = {k: row[k] for k in ('row_id','tab_id','account_id','account_label','bidder_id','bidder_name','company','role','work_date')}
+        item.update(company=row['company'] or '', role=row['role'] or '', link=str(row['link']).strip(), applied=applied,
+                    application_date=day.isoformat() if day else None, archived=bool(row['archived']),
+                    confidence='strong' if strong else 'possible', reasons=reasons)
+        if best is None or rank > best[0]:
+            best = (rank, item)
+    return best
+
+
 def match_jobs(conn, event: dict, sources: list[dict], *, cursor: str | None = None, limit: int = 25) -> dict:
     """Suggest every plausible historical row, paginated by evidence and recency."""
     seek = _cursor(cursor)
@@ -112,8 +183,7 @@ def match_jobs(conn, event: dict, sources: list[dict], *, cursor: str | None = N
             scoped.setdefault(source['account_id'], []).append(_evidence(conn, event, source))
     if not scoped:
         return {'matches': [], 'total': 0, 'next_cursor': None}
-    company = _company(event.get('company'))
-    role = _tokens(event.get('role'))
+    wanted = subject(event)
     sql = """SELECT r.id AS row_id,r.tab_id,r.work_date,t.account_id,t.account_label,t.archived,
         b.bidder_id,COALESCE(p.name,'Historical bidder') AS bidder_name,
         company.value AS company,role.value AS role,link.value AS link,checked.value AS checked,
@@ -134,66 +204,7 @@ def match_jobs(conn, event: dict, sources: list[dict], *, cursor: str | None = N
     total = 0
     for record in conn.execute(sql, tuple(scoped)):
         row = dict(record)
-        link = _safe_url(row['link'])
-        if not link:
-            continue
-        candidate_company = _company(row['company'])
-        candidate_role = _tokens(row['role'])
-        applied = str(row['checked'] or '').lower() == 'true'
-        overlap = len(role & candidate_role)
-        role_match = bool(overlap and overlap / max(1, min(len(role), len(candidate_role))) >= .5)
-        role_specialties = role - _BROAD_ROLE
-        candidate_specialties = candidate_role - _BROAD_ROLE
-        role_conflict = bool(role and candidate_role and not overlap or
-                             role_specialties and candidate_specialties and not (role_specialties & candidate_specialties))
-        exact_company = bool(company and company == candidate_company)
-        fuzzy = bool(company and candidate_company and min(len(company),len(candidate_company)) >= 5 and SequenceMatcher(None, company, candidate_company).ratio() >= .88)
-        company_related = bool(exact_company or fuzzy or (company and candidate_company and
-            ((' ' + company + ' ') in (' ' + candidate_company + ' ') or
-             (' ' + candidate_company + ' ') in (' ' + company + ' '))))
-        company_conflict = bool(company and candidate_company and company not in _GENERIC_COMPANY
-                                and candidate_company not in _GENERIC_COMPANY and not company_related)
-        best = None
-        for evidence in scoped[row['account_id']]:
-            explicit = link in evidence['urls']
-            phrase = bool(candidate_company and len(candidate_company) >= 3 and (' '+candidate_company+' ') in (' '+evidence['text']+' '))
-            text_role = bool(candidate_role & evidence['tokens'])
-            meaningful_company = candidate_company and candidate_company not in _GENERIC_COMPANY
-            company_evidence = meaningful_company and (exact_company or phrase or (fuzzy and role_match))
-            if not (explicit or (company_evidence and (not role or role_match or text_role))):
-                continue
-            confirmed = _date(row['confirmed_at'])
-            work = _date(row['work_date'])
-            observed = _date(row['detected_at']) if applied else None
-            day = confirmed or (work if work and work <= evidence['cutoff'] else observed)
-            if day and day > evidence['cutoff']:
-                continue
-            if not day and work:
-                continue
-            if not day and not (explicit or exact_company and role_match):
-                continue
-            strong = bool(day and (explicit or exact_company and role_match) and not role_conflict and not company_conflict)
-            reasons = ['Matching job URL'] if explicit else [('Matching company' if exact_company else 'Company mentioned in invitation' if phrase else 'Similar company name')]
-            if not explicit and (role_match or text_role):
-                reasons.append('Matching role')
-            elif not explicit:
-                reasons.append('Invitation role unavailable')
-            if company_conflict:
-                reasons.append('Company differs from invitation')
-            if role_conflict:
-                reasons.append('Role differs from invitation')
-            if day is None:
-                reasons.append('Application date unavailable')
-            if not applied:
-                reasons.append('Saved link; application unverified')
-            score = (100 if explicit else 70 if exact_company else 55 if phrase else 45) + (10 if role_match else 0)
-            rank = (score, int(applied), day.isoformat() if day else '', row['row_id'])
-            item = {k: row[k] for k in ('row_id','tab_id','account_id','account_label','bidder_id','bidder_name','company','role','work_date')}
-            item.update(company=row['company'] or '', role=row['role'] or '', link=str(row['link']).strip(), applied=applied,
-                        application_date=day.isoformat() if day else None, archived=bool(row['archived']),
-                        confidence='strong' if strong else 'possible', reasons=reasons)
-            if best is None or rank > best[0]:
-                best = (rank, item)
+        best = judge(wanted, scoped[row['account_id']], row)
         if best is None:
             continue
         total += 1

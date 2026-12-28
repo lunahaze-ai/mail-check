@@ -224,3 +224,22 @@ it("never sends a bidder filter for bidder sign-ins and shows load errors with a
   expect(await screen.findByText("Database is busy")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
 })
+
+it("splits one profile's interviews by the bidder who applied", async () => {
+  const value = metrics()
+  value.profiles.series[1].interview_bidders = [{ id: 1, name: "Alex", points: [4, 3], daily: [1, 0] }, { id: null, name: "", points: [2, 1], daily: [0, 0] }]
+  vi.mocked(api.dashboardMetrics).mockResolvedValue(value)
+  mount()
+  await screen.findByRole("heading", { name: "Weekly interview performance" })
+  fireEvent.change(screen.getByLabelText("Choose profile"), { target: { value: "p2" } })
+  expect((await rows())[0]).toMatchObject({ i1: 4, inone: 2 })
+  expect((await rows())[0].p2).toBeUndefined()
+  expect(screen.getByText(/by the bidder who applied/)).toBeTruthy()
+  expect(screen.getAllByText("Not matched").length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole("button", { name: "Daily" }))
+  expect((await rows())[0].i1).toBe(1)
+  // Every profile stays available, and the other metrics keep one bar per profile.
+  expect([...(screen.getByLabelText("Choose profile") as HTMLSelectElement).options].length).toBe(3)
+  fireEvent.click(screen.getByRole("button", { name: "Applications" }))
+  expect((await rows())[0].p2).toBe(10)
+})

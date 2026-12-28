@@ -62,7 +62,7 @@ One line per account in scope, per week (default) or per day, colored with the a
 2. **Follow-up.** An application is eligible once it is at least 15 days old.
 3. **Attribution gate.** A rate is shown only if at least **80 %** of that outcome's emails (since reply history began, in scope) match exactly one application on the same account and company (with role and job reference when known, within 180 days). Otherwise the metric is **N/A** and shows the matched and total counts.
 
-The conversion and rejection rates use the email-confirmed cohort with a recorded reply history. Calendar events cannot be traced to the application they came from, so interview conversion relies on invitation emails.
+The conversion and rejection rates use the email-confirmed cohort with a recorded reply history. Not every calendar event can be traced to one application (see *Interviews per bidder*), so interview conversion relies on invitation emails.
 
 **Audit, 27 November 2026.** The earlier dashboard showed 0.4 % (14 of 3,759). Reply emails were recorded only from 10 November while applications went back to 10 October, so most "eligible" applications could never have a recorded reply; recent applications were excluded by the 14-day window; and only about 38 % of invitation emails (89 of 235) and 58 % of rejection emails (673 of 1,164) matched one application. The rate was not reliable.
 
@@ -75,6 +75,16 @@ Profile quality and Bidder productivity can show one combined **Total** line (de
 - **Profile totals** are computed from the merged records of the accounts in scope: an interview shared by several accounts counts once, so the total can be lower than the sum of the lines, and rates are weighted by cohort size (all hits ÷ all eligible applications).
 - **Bidder totals** add the bidders' figures (each link sits on one bidder's sheet); the total completion rate is all completed ÷ all available, never an average of percentages.
 - A period is blank only when no contributor has records for it. The Workload graph is always combined.
+
+### Interviews per bidder
+
+`interview_credit.credits` decides which bidder each calendar interview belongs to. The dashboard, Bidder management and payments all use it, so their numbers agree.
+
+- **Evidence.** The same as *Possible job matches* on the interview: checked job links on the interview's profiles, dated on or before the interview, that match by job link, company and role. Saved but unchecked links do not count.
+- **One bidder or none.** Strong evidence (job link, or company and role) comes first; weaker evidence, such as a company only mentioned in the invitation, is used when there is nothing better. When several bidders match equally well, or none, the interview is *not matched* and pays nobody.
+- **Period.** The Chicago day the interview takes place, including interviews still ahead. Cancelled and removed interviews are not counted, and every interview counts once, so a second round counts again.
+- **Dashboard.** Choosing one profile under *Profile quality → Interviews* splits its bars by bidder, with *Not matched* last. The parts add up to the profile's interviews. Admins only.
+- Matches are remembered for up to 10 minutes, so a newly checked link can take that long to change an interview's bidder.
 
 ## Bidder productivity graph
 
@@ -95,7 +105,7 @@ One line per active bidder, per day or week, from links on current sourcing shee
 
 ## Payments
 
-The current payment week from `payments.report`, to the cent: gross, deductions, net payable (recorded payment, else manual override, else gross − deductions) and recorded. **Outstanding** appears only once the week has ended and every bidder with work has a pay rate.
+The current payment week from `payments.report`, to the cent: gross (checked links × pay per bid × (1 + adjustment) + interviews × pay per interview), deductions, net payable (recorded payment, else manual override, else gross − deductions) and recorded. **Outstanding** appears only once the week has ended and every bidder with work has a pay rate.
 
 ## Known limitations
 

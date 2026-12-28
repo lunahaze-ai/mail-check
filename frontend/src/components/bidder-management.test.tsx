@@ -81,7 +81,10 @@ it('saves a bidder-specific rate and adjustment percentage',async()=>{
  fireEvent.change(await screen.findByLabelText('Pay per bid (USD)'),{target:{value:'0.05'}})
  expect((screen.getByLabelText('Adjustment (%)') as HTMLInputElement).value).toBe('20')
  fireEvent.click(screen.getByRole('button',{name:'Save payment rate'}))
- await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/payments/bidders/1/rate',{pay_per_bid:'0.05',adjustment_percent:'20'}))
+ await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/payments/bidders/1/rate',{pay_per_bid:'0.05',adjustment_percent:'20',pay_per_interview:null}))
+ fireEvent.change(screen.getByLabelText('Pay per interview (USD)'),{target:{value:'0.5'}})
+ fireEvent.click(screen.getByRole('button',{name:'Save payment rate'}))
+ await waitFor(()=>expect(api.post).toHaveBeenLastCalledWith('/api/payments/bidders/1/rate',{pay_per_bid:'0.05',adjustment_percent:'20',pay_per_interview:'0.5'}))
 })
 
 it('lists every bidder in one panel and shows the selected bidder beside it', async () => {

@@ -303,7 +303,7 @@ it('explains missing Nifemi rates and saves a rate during an in-progress week',a
  expect((screen.getByLabelText('Pay per bid (USD)') as HTMLInputElement).value).toBe('')
  fireEvent.change(screen.getByLabelText('Pay per bid (USD)'),{target:{value:'0.05'}})
  fireEvent.click(screen.getByRole('button',{name:'Save rate'}))
- await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/payments/bidders/1/rate',{pay_per_bid:'0.05',adjustment_percent:'20'}))
+ await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/payments/bidders/1/rate',{pay_per_bid:'0.05',adjustment_percent:'20',pay_per_interview:null}))
  const row=(await screen.findByRole('rowheader',{name:/Nifemi/})).closest('tr')!
  await waitFor(()=>expect(within(row).getByLabelText('Before / after deductions').textContent).toBe('$0.60 / $0.60'))
 })
@@ -621,4 +621,48 @@ it("falls back from malformed persisted week and bidder values", async () => {
   } finally {
     sessionStorage.clear()
   }
+})
+
+const interviewReport = () => {
+  const report: any = data()
+  Object.assign(report.bidders[0], { pay_per_bid: "0.05", pay_per_interview: "0.50", adjustment_percent: "20", payroll_application_count: 10, verified_daily: [10,0,0,0,0,0,0],
+    interview_daily: [0,2,0,0,0,0,0], interview_total: 2, interview_amount_cents: 100, gross_amount_cents: 160, calculated_amount_cents: 160, payable_amount_cents: 160 })
+  report.bidders.push({ ...data().bidders[0], id: 2, name: "Blair", pay_per_bid: "0.05", adjustment_percent: "20", interview_daily: [0,0,0,0,0,0,0], interview_total: 0, interview_amount_cents: 0, gross_amount_cents: 18, calculated_amount_cents: 18, payable_amount_cents: 18 })
+  report.unmatched_interviews = 1
+  return report
+}
+it("shows each bidder's interviews beside Checked and what they add to the payment", async () => {
+  vi.mocked(request).mockResolvedValue(interviewReport())
+  mount()
+  const chart = within(await screen.findByRole("region", { name: "Weekly work progress" }))
+  expect(chart.getByText("Interviews")).toBeTruthy()
+  expect(chart.getByLabelText("2 interviews this week").getAttribute("title")).toBe("Tue, Oct 13, 2026: 2")
+  expect(chart.getByLabelText("0 interviews this week")).toBeTruthy()
+  expect(screen.getByText("1 not matched to a bidder")).toBeTruthy()
+  const table = screen.getByRole("columnheader", { name: /^Interviews/ }).closest("table")!
+  const alex = within(table).getByRole("rowheader", { name: /Alex/ }).closest("tr")!
+  expect(alex.querySelector(".payment-interviews")!.textContent).toBe("2 / $1.00")
+  expect(within(alex).getByLabelText("Before / after deductions").textContent).toBe("$1.60 / $1.60")
+  expect(within(alex).getByText("$0.05/link · $0.50/interview")).toBeTruthy()
+  const blair = within(table).getByRole("rowheader", { name: /Blair/ }).closest("tr")!
+  expect(within(blair).getByText("$0.05/link · interviews unpaid")).toBeTruthy()
+  fireEvent.click(within(alex).getByRole("button", { name: /Edit confirmed payment/ }))
+  expect(screen.getByText(/Calculated:/).textContent).toBe("Calculated: $0.05 × 10 × 1.2 = $0.60 + 2 interviews × $0.50 = $1.00. Total = $1.60")
+})
+it("sets the pay per interview from the payment row", async () => {
+  vi.mocked(request).mockResolvedValue(interviewReport())
+  mount()
+  fireEvent.click(await screen.findByRole("button", { name: /Edit pay rates for Blair/ }))
+  fireEvent.change(screen.getByLabelText("Pay per interview (USD)"), { target: { value: "0.5" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save rate" }))
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/payments/bidders/2/rate", { pay_per_bid: "0.05", adjustment_percent: "20", pay_per_interview: "0.5" }))
+})
+it("shows a bidder their interview count without admin controls", async () => {
+  const report = interviewReport()
+  report.bidders = [report.bidders[0]]
+  vi.mocked(request).mockResolvedValue(report)
+  mount(true)
+  expect(await screen.findByLabelText("2 interviews this week")).toBeTruthy()
+
+  expect(screen.queryByRole("button", { name: /Edit pay rates/ })).toBeNull()
 })

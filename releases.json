@@ -1,5 +1,15 @@
 [
   {
+    "version": "4.30.0",
+    "date": "2026-12-28",
+    "title": "Interviews per bidder, with pay",
+    "changes": [
+      "Choose one profile under Profile quality, Interviews, to see which bidder got each interview, per day and per week.",
+      "Bidder management shows each bidder's interviews this week next to Checked, and the number not matched to any bidder.",
+      "Set a pay per interview for each bidder. It is shown next to the payment and included in the total."
+    ]
+  },
+  {
     "version": "4.29.2",
     "date": "2026-12-24",
     "title": "Calendar refresh gets only what changed",

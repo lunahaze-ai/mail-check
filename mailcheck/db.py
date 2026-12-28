@@ -15,7 +15,7 @@ from . import config, mail_search
 from .models import Classification, NormalizedMessage
 
 # Version 39 was used by a later-reverted release; do not reuse it.
-SCHEMA_VERSION = 79
+SCHEMA_VERSION = 80
 SHARED_SCHEMA_MIN_VERSION = 50
 
 #: ``INSERT ... RETURNING`` needs SQLite 3.35 (2021). Python 3.11 bundles far
@@ -244,6 +244,9 @@ _MIGRATIONS: list[tuple[str, str, str]] = [
     ("runs", "llm_retries", "INTEGER DEFAULT 0"),
     ("bidder_payments", "revision", "INTEGER NOT NULL DEFAULT 0"),
     ("bidders", "pay_per_bid", "TEXT"),
+    # USD per interview credited to the bidder; NULL means interviews are not paid.
+    ("bidders", "pay_per_interview", "TEXT"),
+    ("bidder_payments", "interview_count", "INTEGER"),
     ("bidders", "visibility_revision", "INTEGER NOT NULL DEFAULT 0"),
     ("bidders", "payment_visible", "INTEGER NOT NULL DEFAULT 1"),
     ("bidders", "other_work_visible", "INTEGER NOT NULL DEFAULT 0"),

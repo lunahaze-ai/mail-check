@@ -264,3 +264,10 @@
  .app-frame .payments-page .payment-deduction-rule { border:0; border-radius:0; padding:4px 0 20px; margin-bottom:20px; border-bottom:1px solid var(--border); background:transparent; box-shadow:none; }
  .app-frame .payments-page .payment-deduction-rule h2 { font-size:14px; font-weight:550; margin-bottom:10px; }
 }
+
+/* Interviews: count and what they add to the payment. */
+.payment-table .payment-interviews { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.payment-interview-pay { color:var(--payment-blue); font-weight:600; }
+.payment-rate-line { display:block; margin:4px auto 0; padding:0; border:0; background:none; color:var(--muted-foreground); font:inherit; font-size:12px; line-height:1.4; cursor:pointer; }
+.payment-rate-line:hover { color:var(--foreground); text-decoration:underline; }
+.payment-rate-line:focus-visible { outline:2px solid var(--ring); outline-offset:2px; border-radius:3px; }

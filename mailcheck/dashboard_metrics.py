@@ -104,11 +104,12 @@ def reply_history_start(conn) -> datetime | None:
     return _parse(conn.execute("SELECT strftime('%Y-%m-%dT%H:%M:%S+00:00', ?)", (value,)).fetchone()[0])
 
 
-def calendar_interviews(conn, labels: dict, aids, in_scope) -> list[tuple[int, datetime, int]]:
+def calendar_interviews(conn, labels: dict, aids, in_scope, events: dict | None = None) -> list[tuple[int, datetime, int]]:
     """(account, start instant, event id) for each interview on the Interview calendar:
     the calendar's own event list (removed, hidden and duplicate copies excluded, enabled
     accounts only) without cancelled events. A shared interview appears for each of its
-    profiles but is counted once in totals. Upcoming interviews are included."""
+    profiles but is counted once in totals. Upcoming interviews are included. ``events``
+    collects the event records by id."""
     from . import interviews
     out = []
     for aid in aids:
@@ -121,6 +122,8 @@ def calendar_interviews(conn, labels: dict, aids, in_scope) -> list[tuple[int, d
                 continue
             if in_scope(aid, local_day(stamp).isoformat()):
                 out.append((aid, stamp, event["id"]))
+                if events is not None:
+                    events[event["id"]] = event
     return out
 
 
@@ -168,9 +171,10 @@ def outcome_data(conn, now: datetime, *, account=None, bidder=None) -> dict:
         unmatched = sum(1 for aid, kind, stamp, _ in matched["unmatched"] if kind == metric and counted(aid, stamp))
         found = max(0, received - unmatched)
         coverage[metric] = {"emails": received, "matched": found, "share": rate(found, received)}
-    return {"labels": labels, "scope_ids": scope_ids, "applications": applications, "in_scope": in_scope,
+    events: dict = {}
+    return {"labels": labels, "scope_ids": scope_ids, "events": events, "applications": applications, "in_scope": in_scope,
             "rejections": _unique_rejections(matched), "reply_start": replies, "coverage": coverage,
-            "interviews": calendar_interviews(conn, labels, scope_ids, in_scope)}
+            "interviews": calendar_interviews(conn, labels, scope_ids, in_scope, events)}
 
 
 # ---------------------------------------------------------------- weekly summaries
@@ -225,9 +229,37 @@ def summaries(data: dict, now: datetime, application_counts, previous_comparable
 
 # ---------------------------------------------------------------- profile series
 
-def profile_series(conn, data: dict, start: date, end: date, now: datetime, application_counts) -> dict:
+def interview_bidders(conn, data: dict, start: date, end: date) -> dict[int, tuple[int | None, str]]:
+    """{event id: (bidder id, name)} for the interviews of the graph range; no bidder where
+    the application behind the interview is unknown (interview_credit)."""
+    from .interview_credit import credits
+    wanted = {event: data["events"][event] for _, stamp, event in data["interviews"] if start <= local_day(stamp) <= end}
+    names = {row["id"]: row["name"] for row in conn.execute("SELECT id,name FROM bidders")}
+    return {event: (who, names.get(who, "Removed bidder")) if who else (None, "")
+            for event, who in credits(conn, list(wanted.values())).items()}
+
+
+def split_interviews(mine: list, owners: dict, weeks: list[date], days: list[date], own: dict) -> list[dict]:
+    """One profile's interviews per bidder. At every period the parts add up to the profile's
+    interviews; those without a known bidder come last, with id None."""
+    weekly, daily = defaultdict(set), defaultdict(set)
+    parts = set()
+    for day, event in mine:
+        if event in owners:
+            parts.add(owners[event])
+            weekly[owners[event], monday(day)].add(event)
+            daily[owners[event], day].add(event)
+    def values(found, part, periods, known):
+        return [None if total is None else len(found.get((part, period), ())) for period, total in zip(periods, known)]
+    return [{"id": part[0], "name": part[1], "points": values(weekly, part, weeks, own["points"]["interviews"]),
+             "daily": values(daily, part, days, own["daily"]["interviews"])}
+            for part in sorted(parts, key=lambda part: (part[0] is None, part[1].casefold(), part[0] or 0))]
+
+
+def profile_series(conn, data: dict, start: date, end: date, now: datetime, application_counts, owners: dict | None = None) -> dict:
     """Weekly (``points``) and daily (``daily``) values per profile for each metric. None
-    marks periods without records; only interviews have values for days still ahead."""
+    marks periods without records; only interviews have values for days still ahead.
+    With ``owners`` (interview_bidders) each profile also gets its interviews per bidder."""
     today = local_day(now)
     weeks = _weeks(start, end)
     mature_through = today - timedelta(days=COHORT_DAYS + 1)
@@ -291,6 +323,9 @@ def profile_series(conn, data: dict, start: date, end: date, now: datetime, appl
     series = [{"id": aid, "label": data["labels"][aid], "email": emails.get(aid, ""),
                "color": colors.get(aid, max(0, aid - 1) % 6), **both(own.get(aid, empty))}
               for aid in data["scope_ids"]]
+    if owners is not None:
+        for row in series:
+            row["interview_bidders"] = split_interviews(own.get(row["id"], empty)["interviews"], owners, weeks, days, row)
     # The combined line is computed from the merged records, so a shared interview counts
     # once and rates are weighted by cohort size.
     total = both({kind: [item for aid in data["scope_ids"] for item in own.get(aid, empty)[kind]] for kind in empty})
@@ -456,6 +491,7 @@ def payment_overview(conn, end: date, *, admin: bool, bidder=None) -> dict:
     reconciled = ended and not missing_rate
     return {"week_start": report["week_start"], "week_end": report["week_end"], "currency": report["currency"],
             "gross_cents": sum(b["gross_amount_cents"] for b in known),
+            "interview_cents": sum(b["interview_amount_cents"] for b in known),
             "deductions_cents": sum(b["deduction_total_cents"] for b in known),
             "net_payable_cents": payable, "recorded_cents": recorded,
             "outstanding_cents": max(0, payable - recorded) if reconciled else None,
@@ -498,7 +534,9 @@ def report(conn, *, weeks: int | None = None, start: date | None = None, end: da
         "range": {"weeks": None if start else (weeks or DEFAULT_WEEKS), "start": first.isoformat(), "end": last.isoformat()},
         "filters": {"account": account, "bidder": bidder},
         "summaries": summaries(data, now, application_counts, previous_comparable),
-        "profiles": profile_series(conn, data, first, last, now, application_counts),
+        "profiles": profile_series(conn, data, first, last, now, application_counts,
+                                   # Who got each interview is shown to admins only.
+                                   interview_bidders(conn, data, first, last) if admin else None),
         "bidders": bidder_series(conn, rows, first, last, now, checked, bidder=bidder),
         "payments": payment_overview(conn, today, admin=admin, bidder=bidder),
     }

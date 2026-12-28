@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Loading, useToast } from "@/components/common"
 import "@/pages/payments.css"
 type Assignment = { id: number; account_id: number; account_label: string; start_date: string; end_date: string | null }
-type Bidder = { id: number; name: string; wallet_network?:string; disabled_at?: string | null; wallet_address?:string; pay_per_bid?:string|null; adjustment_percent?:string; assignments: Assignment[] }
+type Bidder = { id: number; name: string; wallet_network?:string; disabled_at?: string | null; wallet_address?:string; pay_per_bid?:string|null; pay_per_interview?:string|null; adjustment_percent?:string; assignments: Assignment[] }
 type Report = { today: string; bidders: Bidder[]; accounts: { id: number; label: string }[] }
 
 export default function BidderManagement({initiallyOpen=false,embedded=false}:{initiallyOpen?:boolean;embedded?:boolean}) {
@@ -80,7 +80,7 @@ function BidderManager({ hidden, bidder, accounts, today, busy, write,accessEnab
       <div><h3>{bidder.name}</h3>
         <ul className="bs-chips" aria-label="Status">
           <li className={current ? undefined : "is-missing"}>{current} active {current === 1 ? "account" : "accounts"}</li>
-          <li className={example ? undefined : "is-missing"}>{example ? `$${rate} per bid` : "No pay rate"}</li>
+          <li className={example ? undefined : "is-missing"}>{example ? `$${rate} per bid${Number(bidder.pay_per_interview) ? ` · $${Number(bidder.pay_per_interview).toFixed(2)} per interview` : ""}` : "No pay rate"}</li>
           <li className={bidder.wallet_address ? undefined : "is-missing"}>{bidder.wallet_address ? "Wallet saved" : "No wallet"}</li>
           {accessReady && !disabled && <li className={accessEnabled ? "is-on" : undefined}>{accessEnabled ? "Web access on" : "Web access off"}</li>}
           {disabled && <li className="is-missing">Disabled</li>}
@@ -104,13 +104,14 @@ function BidderManager({ hidden, bidder, accounts, today, busy, write,accessEnab
       {bidder.assignments.length > 0 && <div className="bs-list">{bidder.assignments.map(a => <AssignmentRule key={a.id} assignment={a} accounts={accounts} busy={busy} write={write} />)}</div>}
       <form className="payment-inline-form payment-assign-form" onSubmit={submit(`/api/payments/bidders/${bidder.id}/assignments`, form => ({ account_id: Number(form.get("account")), start_date: form.get("start"), end_date: form.get("end") || null }))}><label>Account<select name="account" required defaultValue=""><option value="" disabled>Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label><label>First assigned day<input name="start" type="date" defaultValue={today} required /></label><label>Last day (optional)<input name="end" type="date" /></label><Button disabled={busy || !accounts.length}>Assign account</Button></form>
     </div></div>
-    <div className="bidder-editor-group bs-section"><div className="bs-intro"><h4>Payment</h4><p>Weekly payment = pay per bid × checked applications × (1 + adjustment %).</p></div><div className="bs-body">
-      <form className="payment-inline-form" aria-label={`Payment rate for ${bidder.name}`} onSubmit={submit(`/api/payments/bidders/${bidder.id}/rate`,form=>({pay_per_bid:form.get("pay_per_bid"),adjustment_percent:form.get("adjustment_percent")}))}>
+    <div className="bidder-editor-group bs-section"><div className="bs-intro"><h4>Payment</h4><p>Weekly payment = pay per bid × checked applications × (1 + adjustment %) + pay per interview × interviews.</p></div><div className="bs-body">
+      <form className="payment-inline-form" aria-label={`Payment rate for ${bidder.name}`} onSubmit={submit(`/api/payments/bidders/${bidder.id}/rate`,form=>({pay_per_bid:form.get("pay_per_bid"),adjustment_percent:form.get("adjustment_percent"),pay_per_interview:form.get("pay_per_interview")||null}))}>
         <label>Pay per bid (USD)<input name="pay_per_bid" type="number" min="0" max="100" step="0.000001" key={bidder.pay_per_bid} defaultValue={bidder.pay_per_bid ?? ""} placeholder="0.05" required/></label>
         <label>Adjustment (%)<input name="adjustment_percent" type="number" min="0" max="1000" step="0.01" key={bidder.adjustment_percent} defaultValue={bidder.adjustment_percent ?? "20"} required/></label>
+        <label>Pay per interview (USD)<input name="pay_per_interview" type="number" min="0" max="10000" step="0.01" key={`interview-${bidder.pay_per_interview}`} defaultValue={bidder.pay_per_interview ?? ""} placeholder="Not paid"/></label>
         <Button variant="outline" disabled={busy}>Save payment rate</Button>
       </form>
-      <p className="bs-hint">{example ? `With the saved rate, 100 checked applications pay ${example}.` : "Set a rate so weekly payments can be calculated."}</p>
+      <p className="bs-hint">{example ? `With the saved rate, 100 checked applications pay ${example}${Number(bidder.pay_per_interview) ? `, and each interview from their applications adds $${Number(bidder.pay_per_interview).toFixed(2)}` : ". Interviews are not paid"}.` : "Set a rate so weekly payments can be calculated."}</p>
       <form className="payment-inline-form payment-wallet-form" aria-label={`Wallet for ${bidder.name}`} onSubmit={submit(`/api/payments/bidders/${bidder.id}/wallet`, form => ({ wallet_network:form.get("wallet_network"),wallet_address:form.get("wallet_address") }))}>
         <label>Payment network<input name="wallet_network" key={bidder.wallet_network} defaultValue={bidder.wallet_network || "USDT.BEP20"} placeholder="USDT.BEP20" maxLength={40}/></label>
         <label>Wallet address<input name="wallet_address" key={bidder.wallet_address} defaultValue={bidder.wallet_address || ""} placeholder="0x…" maxLength={128} autoComplete="off" spellCheck={false}/></label>

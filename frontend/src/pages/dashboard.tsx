@@ -40,7 +40,7 @@ function MetricStrip({ data }: { data: DashboardMetrics }) {
   const averageText = (value: number | null, weeks: number) => value == null ? "Weekly average N/A" : `${weeks}-week average ${average(value)}`
   const appsDetail = `Last week ${count(apps.previous_full)} · ${averageText(apps.average, apps.average_weeks)}`
   const meetDetail = `${count(meetings.so_far)} started so far · Last week ${count(meetings.previous_full)} · ${averageText(meetings.average, meetings.average_weeks)}`
-  const payDetail = [`Gross ${money(pay.gross_cents, pay.currency)}`, `Deductions ${money(pay.deductions_cents, pay.currency)}`, `Recorded ${money(pay.recorded_cents, pay.currency)}`,
+  const payDetail = [`Gross ${money(pay.gross_cents, pay.currency)}${pay.interview_cents ? ` (interviews ${money(pay.interview_cents, pay.currency)})` : ""}`, `Deductions ${money(pay.deductions_cents, pay.currency)}`, `Recorded ${money(pay.recorded_cents, pay.currency)}`,
     ...(pay.outstanding_cents != null ? [`Outstanding ${money(pay.outstanding_cents, pay.currency)}`] : []),
     ...(pay.missing_rates.length > 0 ? [`Missing pay rate: ${pay.missing_rates.join(", ")}`] : [])].join(" · ")
   return <div className="od-metric-strip" aria-label="This week at a glance">
@@ -150,6 +150,23 @@ function Workspace({ data }: { data: DashboardMetrics }) {
     note = () => "Checked can exceed new links when earlier backlog is completed."
   }
   const format = percentage ? (v: number) => percent(v) : (v: number) => v.toLocaleString("en-US")
+  const choosing = tab !== "workload"
+  const [pick, setPick] = tab === "bidders" ? [bidderPick, setBidderPick] : [profilePick, setProfilePick]
+  const noun = tab === "bidders" ? "bidders" : "profiles"
+  const options = series.map(s => ({ key: s.key, full: s.full }))
+  const chosen = choosing ? series.find(s => s.key === pick) : undefined
+  if (chosen) {
+    // One profile's interviews are split by the bidder whose application got each of them.
+    const credited = tab === "profiles" && profileMetric === "interviews" ? profiles.series.find(p => `p${p.id}` === chosen.key)?.interview_bidders : undefined
+    if (credited?.length) {
+      series = credited.map(b => {
+        const index = work.series.findIndex(w => w.id === b.id)
+        return { key: `i${b.id ?? "none"}`, name: b.id == null ? "Not matched" : b.name, full: b.id == null ? "Not matched to a bidder" : b.name,
+          color: b.id == null ? "var(--muted-foreground)" : bidderColor(index < 0 ? b.id : index), values: grain === "daily" ? b.daily : b.points }
+      })
+      subtitle = `Interviews on ${chosen.full}, by the bidder who applied and when they take place`
+    } else { series = [chosen]; subtitle = `${subtitle.replace(" by profile", "")} · ${chosen.full} only` }
+  }
   // Daily: keep a readable window (the last four weeks) and drop empty days still ahead.
   let trimmed = false, noteAt = note
   if (grain === "daily" && data.range.weeks !== null) {
@@ -166,11 +183,6 @@ function Workspace({ data }: { data: DashboardMetrics }) {
   // Profiles and bidders always chart every contributor as bars (stacked when the metric is
   // additive, grouped when it's a rate); only Workload keeps the line/spline view.
   const columns = tab !== "workload"
-  const choosing = tab !== "workload"
-  const [pick, setPick] = tab === "bidders" ? [bidderPick, setBidderPick] : [profilePick, setProfilePick]
-  const chosen = choosing ? series.find(s => s.key === pick) : undefined
-  const noun = tab === "bidders" ? "bidders" : "profiles"
-  if (chosen) { series = [chosen]; subtitle = `${subtitle.replace(" by profile", "")} · ${chosen.full} only` }
   const since = data.bidders.history_since
   const history = tab !== "profiles" && since && since > data.range.start ? ` Sourcing history starts ${dayLabel(since)}; earlier periods are blank.` : ""
 
@@ -184,7 +196,7 @@ function Workspace({ data }: { data: DashboardMetrics }) {
         setTab(next); document.getElementById(`od-tab-${next}`)?.focus()
       }}><Icon size={16} aria-hidden="true" />{text}</button>)}</div>
       <div className="od-view-tools">
-        {choosing && <span className="od-select od-pick"><select aria-label={tab === "bidders" ? "Choose bidder" : "Choose profile"} value={chosen ? chosen.key : ""} onChange={e => setPick(e.target.value)}><option value="">All {noun}</option>{series.map(s => <option key={s.key} value={s.key}>{s.full}</option>)}</select></span>}
+        {choosing && <span className="od-select od-pick"><select aria-label={tab === "bidders" ? "Choose bidder" : "Choose profile"} value={chosen ? chosen.key : ""} onChange={e => setPick(e.target.value)}><option value="">All {noun}</option>{options.map(s => <option key={s.key} value={s.key}>{s.full}</option>)}</select></span>}
         <Segment label="Aggregation" value={grain} onChange={setGrain} options={[{ key: "daily", text: "Daily" }, { key: "weekly", text: "Weekly" }]} />
         <Button variant="ghost" size="sm" aria-expanded={showData} onClick={() => setShowData(value => !value)}>{showData ? "Hide data" : "View data"}</Button>
       </div>

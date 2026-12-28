@@ -8,7 +8,7 @@ import "./weekly-work-progress.css"
 
 type Workload = { verified_daily?: number[]; checked_daily?: number[]; workload_checked_daily?: number[]; workload_todo?: number | null }
 type Account = Workload & { account_id: number | null; account_label: string }
-type Bidder = Workload & { id: number; name: string; account_breakdown?: Account[] }
+type Bidder = Workload & { id: number; name: string; interview_total?: number; interview_daily?: number[]; account_breakdown?: Account[] }
 type Segment = { key: string; kind: "previous" | "today" | "todo"; count: number; cumulative: number; title: string }
 
 const dateLabel = new Intl.DateTimeFormat("en-US", {
@@ -36,6 +36,10 @@ function series(row: Workload, dates: string[], today: string) {
     today: current && available ? daily[dates.indexOf(today)] : null}
 }
 
+/** "Tue, Dec 1, 2026: 2" for each day with interviews. */
+const interviewDays = (bidder: Bidder, dates: string[]) => dates.flatMap((day, index) => bidder.interview_daily?.[index]
+  ? [`${dateLabel.format(new Date(day + "T12:00:00Z"))}: ${bidder.interview_daily[index]}`] : []).join("\n") || "No interviews this week"
+
 const scaleEnd = 500
 const ticks = [0, 100, 200, 300, 400, scaleEnd]
 const workloadCount = ({total, todo}: ReturnType<typeof series>) => (total ?? 0) + (todo ?? 0)
@@ -51,6 +55,7 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
   const chart = useRef<HTMLElement>(null)
   const [active, setActive] = useState<{id:string; x:number; y:number} | null>(null)
   const current = dates.includes(today)
+  const showInterviews = bidders.some(bidder => bidder.interview_total != null)
   const rows = bidders.map(bidder => ({
     bidder, work:series(bidder, dates, today),
     accounts:(bidder.account_breakdown ?? []).map(account => ({account, work:series(account, dates, today)})),
@@ -65,7 +70,8 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
     setActive({id, x:rect.left - chartRect.left + rect.width / 2, y:rect.bottom - chartRect.top})
   }
 
-  const drawRow = (id: string, name: string, identity: ReactNode, work: ReturnType<typeof series>, account = false) => {
+  const drawRow = (id: string, name: string, identity: ReactNode, work: ReturnType<typeof series>, bidder?: Bidder) => {
+    const account = !bidder
     const total = workloadCount(work)
     const overflow = Math.max(0, total - scaleEnd)
     const overflowLabel = `${total.toLocaleString()} links total. Bar capped at 500.`
@@ -103,6 +109,9 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
           {work.today == null ? "—" : "+" + work.today.toLocaleString()}
         </small>}
       </div>
+      {showInterviews && <div className="weekly-work-interviews">{bidder && <strong data-none={!bidder.interview_total || undefined}
+        title={interviewDays(bidder, dates)} aria-label={`${(bidder.interview_total ?? 0).toLocaleString()} ${bidder.interview_total === 1 ? "interview" : "interviews"} this week`}>
+        {(bidder.interview_total ?? 0).toLocaleString()}<small aria-hidden="true">{bidder.interview_total === 1 ? "interview" : "interviews"}</small></strong>}</div>}
       <div className="weekly-work-plot" data-capped={overflow > 0 || undefined} role="group" aria-label={`${name} workload`}>
         {work.total == null && !shown.length && <span className="weekly-work-unavailable">Unavailable</span>}
         <span className="sr-only">{details.join(". ")}</span>
@@ -134,7 +143,7 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
     </div>
   }
 
-  return <section className="weekly-work" data-overflow={hasOverflow || undefined} ref={chart} aria-labelledby="weekly-work-title">
+  return <section className="weekly-work" data-overflow={hasOverflow || undefined} data-interviews={showInterviews || undefined} ref={chart} aria-labelledby="weekly-work-title">
     <header className="weekly-work-heading">
       <h2 id="weekly-work-title">Weekly work progress</h2>
       <ul className="weekly-work-legend" aria-label="Workload legend">
@@ -146,6 +155,7 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
     {rows.length > 0 && <>
       <div className="weekly-work-row weekly-work-axis" aria-hidden="true">
         <span>Bidder</span><span title="Checked links this week">Checked</span>
+        {showInterviews && <span title="Interviews this week from this bidder’s applications">Interviews</span>}
         <div className="weekly-work-scale">
           <div className="weekly-work-ticks">{ticks.map(tick =>
             <span key={tick} style={{left:`${tick / scaleEnd * 100}%`}}>{tick}</span>)}</div>
@@ -163,12 +173,12 @@ export default function WeeklyWorkProgress({bidders, dates, today, controls, ava
             aria-label={`${open ? "Hide" : "Show"} workload accounts for ${bidder.name}`} aria-expanded={open}
             aria-controls={containerId} onClick={() => toggle(bidder.id)}>
             {open ? <ChevronDown size={13} aria-hidden="true"/> : <ChevronRight size={13} aria-hidden="true"/>}{identity}
-          </button> : <span className="weekly-work-name">{identity}</span>, work)}
+          </button> : <span className="weekly-work-name">{identity}</span>, work, bidder)}
           {canExpand && <div id={containerId} hidden={!open}>
             {open && accounts.map(({account, work: accountWork}) => {
               const label = maskAccountLabel(account.account_label)
               return <Fragment key={account.account_id ?? "removed"}>{drawRow(`${bidder.id}:${account.account_id}`, label,
-                <span className="weekly-work-account" title={label}>{label}</span>, accountWork, true)}</Fragment>
+                <span className="weekly-work-account" title={label}>{label}</span>, accountWork)}</Fragment>
             })}
           </div>}
         </Fragment>
