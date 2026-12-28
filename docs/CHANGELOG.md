@@ -2,6 +2,14 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.31.1 — 2026-12-28
+
+More reliable interview matching
+
+- Bidder management shows why interviews are not matched: several bidders applied, or no application was found.
+- Applications confirmed by email still count for an interview when their row was later deleted.
+- An interviewer's name or an invitation for another job no longer leads to a wrong match.
+
 ## 4.31.0 — 2026-12-28
 
 Interviews find the bidder who applied

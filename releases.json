@@ -1,5 +1,15 @@
 [
   {
+    "version": "4.31.1",
+    "date": "2026-12-28",
+    "title": "More reliable interview matching",
+    "changes": [
+      "Bidder management shows why interviews are not matched: several bidders applied, or no application was found.",
+      "Applications confirmed by email still count for an interview when their row was later deleted.",
+      "An interviewer's name or an invitation for another job no longer leads to a wrong match."
+    ]
+  },
+  {
     "version": "4.31.0",
     "date": "2026-12-28",
     "title": "Interviews find the bidder who applied",

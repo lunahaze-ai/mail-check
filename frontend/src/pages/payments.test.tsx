@@ -629,6 +629,7 @@ const interviewReport = () => {
     interview_daily: [0,2,0,0,0,0,0], interview_total: 2, interview_amount_cents: 100, gross_amount_cents: 160, calculated_amount_cents: 160, payable_amount_cents: 160 })
   report.bidders.push({ ...data().bidders[0], id: 2, name: "Blair", pay_per_bid: "0.05", adjustment_percent: "20", interview_daily: [0,0,0,0,0,0,0], interview_total: 0, interview_amount_cents: 0, gross_amount_cents: 18, calculated_amount_cents: 18, payable_amount_cents: 18 })
   report.unmatched_interviews = 1
+  report.unmatched_reasons = { "several bidders applied": 1 }
   return report
 }
 it("shows each bidder's interviews beside Checked and what they add to the payment", async () => {
@@ -638,7 +639,7 @@ it("shows each bidder's interviews beside Checked and what they add to the payme
   expect(chart.getByText("Interviews")).toBeTruthy()
   expect(chart.getByLabelText("2 interviews this week").getAttribute("title")).toBe("Tue, Oct 13, 2026: 2")
   expect(chart.getByLabelText("0 interviews this week")).toBeTruthy()
-  expect(screen.getByText("1 not matched to a bidder")).toBeTruthy()
+  expect(screen.getByText("1 not matched: 1 several bidders applied")).toBeTruthy()
   const table = screen.getByRole("columnheader", { name: /^Interviews/ }).closest("table")!
   const alex = within(table).getByRole("rowheader", { name: /Alex/ }).closest("tr")!
   expect(alex.querySelector(".payment-interviews")!.textContent).toBe("2 / $1.00")

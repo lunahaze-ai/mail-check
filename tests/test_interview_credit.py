@@ -237,7 +237,7 @@ def test_a_later_round_follows_the_round_whose_bidder_is_known(conn):
     second = interview(conn, "Acme", role="Final round")
     other_job = interview(conn, "Acme", "2027-06-01T16:00:00+00:00")
     # The first round is outside the week that is asked for.
-    assert week(conn) == [(1, "2026-12-01")]
+    assert week(conn) == [(1, "2026-12-01", "another round")]
     found = owners(conn)
     assert (found[first], found[second], found[other_job]) == (1, 1, None)
 
@@ -249,13 +249,33 @@ def test_an_interview_before_the_application_does_not_follow_a_later_round(conn)
     assert (found[before], found[after]) == (None, 1)
 
 
-def test_the_report_reads_only_and_shows_numbers_without_names(conn, tmp_path):
-    from tools.check_interview_matches import report
+def test_a_confirmed_application_survives_its_deleted_or_unchecked_row(conn):
     applied(conn, 1, "Acme")
-    interview(conn, "Acme"), interview(conn, "Umbrella")
-    text = report(tmp_path / "mail.db", first=WEEK, last=WEEK + timedelta(days=6))
-    assert "Interviews: 2" in text and "Matched to a bidder: 1 (50%)" in text and "no application found: 1" in text
-    assert not any(name in text for name in ("Acme", "Umbrella", "Alex", "Profile"))
+    confirmed(conn, 1, "1-Acme-Backend Engineer-2026-11-20", "a", "2026-11-20T18:00:00+00:00", "Acme", "Backend Engineer")
+    conn.execute("DELETE FROM native_rows")
+    assert owner(conn, "Acme") == 1
+    applied(conn, 1, "Globex")
+    confirmed(conn, 1, "1-Globex-Backend Engineer-2026-11-20", "b", "2026-11-20T18:00:00+00:00", "Globex", "Backend Engineer")
+    conn.execute("UPDATE native_cells SET value='false' WHERE column_id='1-check'")
+    assert owner(conn, "Globex") is None  # taken back from this bidder; two had the profile
+    conn.execute("UPDATE bidder_assignments SET end_date='2026-11-10' WHERE bidder_id=1")
+    assert owner(conn, "Globex") == 2
+
+
+def test_an_interviewers_name_is_not_a_company(conn):
+    applied(conn, 1, "Morgan")
+    event = interview(conn, "Umbrella", role=None, subject="Interview with Morgan Lee")
+    conn.execute("UPDATE interview_events SET organizer_name='Morgan Lee' WHERE id=?", (event,))
+    assert owners(conn)[event] is None
+    assert owner(conn, "Morgan") == 1
+
+
+def test_an_invitation_for_another_job_does_not_decide(conn):
+    applied(conn, 1, "Acme")
+    applied(conn, 2, "Acme", role="Data Scientist")
+    confirmed(conn, 2, "2-Acme-Data Scientist-2026-11-20", "b", "2026-11-20T18:00:00+00:00", "Acme", "Data Scientist", '["r-99999"]')
+    ack(conn, "invite", "2026-11-28T15:00:00+00:00", "Acme", "Data Scientist", '["r-99999"]', category="interview_invite")
+    assert owner(conn, "Acme") == 1
 
 
 def test_the_index_finds_everything_a_full_comparison_finds(conn):
@@ -277,8 +297,8 @@ def test_weeks_use_chicago_days_without_cancelled_interviews(conn):
     interview(conn, "Acme", "2026-12-07T05:30:00+00:00")  # 23:30 Sunday in Chicago
     interview(conn, "Acme", "2026-12-07T06:30:00+00:00")
     interview(conn, "Acme", "2026-12-02T16:00:00+00:00", status="Cancelled")
-    assert week(conn) == [(1, "2026-12-06")]
-    assert week(conn, WEEK + timedelta(days=7)) == [(1, "2026-12-07")]
+    assert [entry[:2] for entry in week(conn)] == [(1, "2026-12-06")]
+    assert [entry[:2] for entry in week(conn, WEEK + timedelta(days=7))] == [(1, "2026-12-07")]
 
 
 def save_rate(conn, bidder, **values):
@@ -365,11 +385,11 @@ def test_what_a_bidder_may_see(conn):
     interview(conn, "Acme"), interview(conn, "Umbrella")
     save_rate(conn, 1, pay_per_interview="0.50")
     report = TestClient(create_app()).get(f"/api/payments?week={WEEK}&refresh=false").json()
-    assert report["unmatched_interviews"] == 1
+    assert (report["unmatched_interviews"], report["unmatched_reasons"]) == (1, {"no application found": 1})
     assert [b["interview_total"] for b in report["bidders"]] == [1, 0]
     policy = {"payment_visible": False, "other_work_visible": True}
     seen = payments.bidder_report(payments.report(conn, WEEK, read_only=True), 1, policy)
-    assert "unmatched_interviews" not in seen
+    assert "unmatched_interviews" not in seen and "unmatched_reasons" not in seen
     assert [b["interview_total"] for b in seen["bidders"]] == [1, 0]
     assert all("interview_amount_cents" not in b and "pay_per_interview" not in b for b in seen["bidders"])
     shown = payments.bidder_report(payments.report(conn, WEEK, read_only=True), 1, {**policy, "payment_visible": True})

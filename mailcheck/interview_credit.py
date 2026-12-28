@@ -154,16 +154,26 @@ def _applications(conn, account):
         FROM sourcing_retained_completions k JOIN native_tabs t ON t.id=k.tab_id JOIN native_books b ON b.id=t.book_id
         LEFT JOIN sourcing_retained_companies c ON c.row_id=k.row_id
         {receipt.format(row='k.row_id')} WHERE t.account_id=?"""
+    # Rows somebody deleted: the confirmation is still recorded for the bidder it was matched to.
+    deleted = """SELECT e.bidder_id,e.work_date,NULL AS company,NULL AS role,NULL AS link,e.confirmed_at,e.detected_at,
+        ack.company AS ack_company,ack.role AS ack_role,ack.job_refs
+        FROM sourcing_check_activity e JOIN application_receipts ack ON ack.account_id=e.account_id
+          AND ack.message_id=e.message_id AND ack.category='application_ack'
+        WHERE e.account_id=? AND NOT EXISTS (SELECT 1 FROM native_rows r WHERE r.id=e.row_id)
+          AND NOT EXISTS (SELECT 1 FROM sourcing_retained_completions k WHERE k.row_id=e.row_id)"""
     found = [_Application(row["bidder_id"], row["link"], (row["company"], row["ack_company"]), (row["role"], row["ack_role"]),
-                          receipt_references(row["job_refs"]), # The sheet's day is when the link was assigned; the confirmation says when it was used.
+                          receipt_references(row["job_refs"]),
+                          # The sheet's day is when the link was assigned; the confirmation says when it was used.
                           (row["confirmed_at"],) if row["confirmed_at"] else (row["work_date"], row["detected_at"]), True)
-             for sql in (live, aged) for row in conn.execute(sql, (account,))]
+             for sql in (live, aged, deleted) for row in conn.execute(sql, (account,))]
     # Emails of applications nobody has on a sheet belong to the bidder who had the profile that day.
     assigned = conn.execute("SELECT bidder_id,start_date,end_date FROM bidder_assignments WHERE account_id=?", (account,)).fetchall()
     owners = {}
     for row in conn.execute("""SELECT r.received_at,r.company,r.role,r.job_refs FROM application_receipts r
             WHERE r.account_id=? AND r.category='application_ack' AND NOT EXISTS (
-              SELECT 1 FROM sourcing_check_activity e WHERE e.account_id=r.account_id AND e.message_id=r.message_id)""",
+              SELECT 1 FROM sourcing_check_activity e WHERE e.account_id=r.account_id AND e.message_id=r.message_id
+              AND NOT EXISTS (SELECT 1 FROM native_cells c JOIN native_columns k ON k.id=c.column_id AND k.kind='check'
+                WHERE c.row_id=e.row_id AND lower(c.value)!='true'))""",
                             (account,)) if assigned else ():
         day = matching._date(row["received_at"])
         if day is None:
@@ -248,7 +258,10 @@ class _Wanted:
                   *(pipeline.email_address(s.get("source_sender")) for s in sources)]
         # Only what names the meeting, not the invitation's whole text.
         self.title = matching._normal(" | ".join(str(value or "") for value in (
-            event.get("company"), event.get("organizer_name"), *(s.get("source_subject") for s in sources))))
+            event.get("company"), *(s.get("source_subject") for s in sources))))
+        # "Interview with Morgan Lee" does not name a company called Morgan.
+        self.people = set(matching._normal(" ".join(str(value or "") for value in (
+            event.get("organizer_name"), *(event.get("interviewers") or ()), *(s.get("account_label") for s in sources)))).split())
         self.domains = _domain_names(domain for domain in organization_domains(people, None, own_emails=own_emails)
                                      if pipeline._employer_host("x@" + domain))
         self.urls = {url for item in evidence for url in item["urls"]}
@@ -258,10 +271,12 @@ class _Wanted:
         about = [row for row in invites if row["message_id"] in own or self.company and row["day"] and
                  self.cutoff - timedelta(days=INVITE_DAYS) <= row["day"] <= (matching._date(event.get("start_at")) or self.cutoff)
                  and pipeline.companies_related(self.company, row["name"])]
-        self.refs.update(ref for row in about for ref in row["refs"] if len(ref) >= 5)
         roles = {row["role"] for row in about if row["role"]}
         if not self.role and len(roles) == 1:
             self.role, = roles
+        # An invitation for another job at the company says nothing about this one.
+        if self.role or len(roles) < 2:
+            self.refs.update(ref for row in about if _role_level(self.role, row["role"], "") for ref in row["refs"] if len(ref) >= 5)
 
 
 def _scores(index, wanted):
@@ -306,9 +321,12 @@ def _scores(index, wanted):
         ours = {id(item) for item in same}
         offer([item for key, item in numbered.items() if key in ours or not wanted.company], (100,) * 4)
         offer([item for item in same if item.link and (spec := specification(item.link)) and spec[2].casefold() in wanted.refs], (100,) * 4)
-    offer(named(index.mentioned(wanted.title)), (0, 30, 50, 55))
+    def mentioned(text):
+        return named(name for name in index.mentioned(text) if name not in wanted.people)
+
+    offer(mentioned(wanted.title), (0, 30, 50, 55))
     if not wanted.company:
-        offer(named(index.mentioned(wanted.text)), (0, 15, 25, 25))
+        offer(mentioned(wanted.text), (0, 15, 25, 25))
     return list(best.values())
 
 
@@ -411,6 +429,11 @@ def explain(conn, events) -> dict[int, tuple[int | None, str]]:
 
 def credits(conn, events) -> dict[int, int | None]:
     """{event id: bidder id, or None when the bidder is unclear} for calendar events."""
+    return {key: bidder for key, (bidder, _) in _recent(conn, events).items()}
+
+
+def _recent(conn, events):
+    """``explain`` with answers kept for a few minutes."""
     events = [event for event in events if event.get("id")]
     database = conn.execute("PRAGMA database_list").fetchone()[2]
     now, known, missing = time.monotonic(), {}, []
@@ -428,23 +451,23 @@ def credits(conn, events) -> dict[int, int | None]:
             if len(_remembered) > REMEMBER_EVENTS:
                 _remembered.clear()
             for key, event in missing:
-                known[event["id"]] = found[event["id"]][0]
+                known[event["id"]] = found[event["id"]]
                 if database:
-                    _remembered[key] = (now + REMEMBER_SECONDS, found[event["id"]][0])
+                    _remembered[key] = (now + REMEMBER_SECONDS, found[event["id"]])
     return known
 
 
 # ------------------------------------------------------------------ periods
 
-def credited_interviews(conn, first: date, last: date) -> list[tuple[int | None, str]]:
-    """(bidder id or None, day) of every interview on the calendar from ``first`` to ``last`` (Chicago days), once each,
+def credited_interviews(conn, first: date, last: date) -> list[tuple[int | None, str, str]]:
+    """(bidder id or None, day, why) of every interview on the calendar from ``first`` to ``last`` (Chicago days), once each,
     without cancelled ones: the same interviews the dashboard counts."""
     lower = datetime.combine(first, datetime.min.time(), ZONE).astimezone(timezone.utc)
     upper = datetime.combine(last + timedelta(days=1), datetime.min.time(), ZONE).astimezone(timezone.utc)
     events = [event for event in interviews.list_events(conn, since=lower, until=upper)
               if event["status"] != "Cancelled"]
-    found = credits(conn, events)
-    return [(found[event["id"]], interviews._utc(event["start_at"]).astimezone(ZONE).date().isoformat())
+    found = _recent(conn, events)
+    return [(found[event["id"]][0], interviews._utc(event["start_at"]).astimezone(ZONE).date().isoformat(), found[event["id"]][1])
             for event in events]
 
 

@@ -145,6 +145,7 @@
 :root body .app-frame .bm-metric > div > span { grid-column:1 / -1; }
 :root body .app-frame .bm-metric strong { font-size:24px; }
 :root body .app-frame .bm-metric small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root body .app-frame .bm-metric small.bm-metric-wrap { white-space:normal; }
 :root body .app-frame .bm-policy { min-height:34px; padding:4px 20px; }
 :root body .app-frame .bm-policy .bm-policy-edit { height:26px; min-height:26px; padding-inline:8px; }
 /* Breakdown: compact rows, single-line headers, even-width numbers, clear row kinds. */

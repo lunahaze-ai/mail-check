@@ -22,7 +22,7 @@ type Payment = { revision?:number; amount_cents: number; application_count?: num
 type AccountBreakdown = {account_id:number|null;account_label:string;daily:number[];checked_daily:number[];total:number;verified_daily?:number[];allocated_email_daily?:number[];workload_checked_daily?:number[];workload_todo?:number|null}
 type DeductionRule = { minimum_daily: number; amount_cents: number }
 type Bidder = { payment_visible?:boolean; below_minimum_daily?:boolean[]; gross_amount_cents?:number|null; deduction_daily?:number[]; deduction_total_cents?:number; account_breakdown?:AccountBreakdown[]; pay_per_bid?:string|null;pay_per_interview?:string|null;interview_amount_cents?:number;interview_daily?:number[];interview_total?:number;adjustment_percent?:string;calculated_amount_cents?:number|null;payable_amount_cents?:number|null;amount_override_cents?:number|null;override_application_count?:number|null;wallet_network?:string; wallet_address?:string; id: number; name: string; assignments: Assignment[]; daily: number[]; checked_daily?: number[]; verified_daily?:number[];allocated_email_daily?:number[];workload_checked_daily?:number[];workload_todo?:number|null; total: number; application_total?: number; payroll_application_count?: number; payment: Payment | null }
-type Report = { payment_visible?:boolean; other_work_visible?:boolean; deduction_rule?: DeductionRule; week_start: string; week_end: string; today: string; timezone: string; currency: string; dates: string[]; daily: number[]; checked_daily?: number[]; unassigned: number; unallocated_daily?: number[]; unallocated_email_daily?: number[]; bidders: Bidder[]; unmatched_interviews?: number; accounts: { id: number; label: string }[] }
+type Report = { payment_visible?:boolean; other_work_visible?:boolean; deduction_rule?: DeductionRule; week_start: string; week_end: string; today: string; timezone: string; currency: string; dates: string[]; daily: number[]; checked_daily?: number[]; unassigned: number; unallocated_daily?: number[]; unallocated_email_daily?: number[]; bidders: Bidder[]; unmatched_interviews?: number; unmatched_reasons?: Record<string, number>; accounts: { id: number; label: string }[] }
 const payrollCount = (bidder: Bidder) => bidder.payroll_application_count ?? bidder.daily.reduce((sum, count) => sum + count, 0)
 const interviewText = (count: number) => `${count.toLocaleString()} ${count === 1 ? "interview" : "interviews"}`
 /** "$0.05/link · $0.50/interview" */
@@ -184,6 +184,7 @@ export default function PaymentsPage({ readOnly = false }: { readOnly?: boolean 
   const showInterviews = data.bidders.some(b => b.interview_total != null)
   const creditedInterviews = bidders.reduce((sum, b) => sum + (b.interview_total ?? 0), 0)
   const unmatchedInterviews = selected ? 0 : data.unmatched_interviews ?? 0
+  const unmatchedReasons = Object.entries(data.unmatched_reasons ?? {}).map(([reason, count]) => `${count} ${reason}`).join(", ")
   const todayIndex = data.dates.indexOf(data.today)
   const workloadTotal = workloadDaily.reduce((sum, count, i) => data.dates[i] <= data.today ? sum + count : sum, 0)
   const closed = data.week_end < data.today
@@ -218,7 +219,7 @@ export default function PaymentsPage({ readOnly = false }: { readOnly?: boolean 
       <div className="bm-metrics">
         {todayIndex >= 0 && <div className="bm-metric"><CalendarDays aria-hidden="true" /><div><span>Checked today</span><strong><CountUp value={workloadDaily[todayIndex]} /></strong><small>{new Date(data.today + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}</small></div></div>}
         <div className="bm-metric"><Layers aria-hidden="true" /><div><span>Checked this week</span><strong><CountUp value={workloadTotal} /></strong><small>{range}</small></div></div>
-        {showInterviews && <div className="bm-metric"><CalendarCheck aria-hidden="true" /><div><span>Interviews this week</span><strong><CountUp value={creditedInterviews + unmatchedInterviews} /></strong><small>{unmatchedInterviews ? `${unmatchedInterviews} not matched to a bidder` : range}</small></div></div>}
+        {showInterviews && <div className="bm-metric"><CalendarCheck aria-hidden="true" /><div><span>Interviews this week</span><strong><CountUp value={creditedInterviews + unmatchedInterviews} /></strong><small className={unmatchedInterviews ? "bm-metric-wrap" : undefined}>{unmatchedInterviews ? `${unmatchedInterviews} not matched${unmatchedReasons ? `: ${unmatchedReasons}` : ""}` : range}</small></div></div>}
         {showPayments && <div className="bm-metric"><Wallet aria-hidden="true" /><div><span>Payments recorded</span><strong><CountUp value={bidders.reduce((sum, b) => sum + (b.payment?.amount_cents || 0), 0)} format={money} /></strong><small>{bidders.filter(b => b.payment).length} of {bidders.length} bidders</small></div></div>}
       </div>
       {!readOnly && <DeductionPolicy rule={data.deduction_rule} />}

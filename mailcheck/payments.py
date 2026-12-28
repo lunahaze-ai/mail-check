@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
@@ -96,6 +97,7 @@ def bidder_report(report, viewer_id, policy):
     result.pop('unallocated_email_daily',None)
     result.pop('deduction_rule',None)
     result.pop('unmatched_interviews',None)
+    result.pop('unmatched_reasons',None)
     result['accounts'] = []
     result['unassigned'] = 0
     rows = []
@@ -600,7 +602,7 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         override=overrides.get(row['id'])
         verified_daily = [sum(account['verified_daily'][i] for account in breakdown) for i in range(7)]
         payroll_count = sum(verified_daily)
-        interview_days = [day for who, day in interviews if who == row['id']]
+        interview_days = [day for who, day, _ in interviews if who == row['id']]
         interview_amount = interview_pay(row['pay_per_interview'], len(interview_days))
         gross = calculate_amount(row['pay_per_bid'],payroll_count,row['adjustment_percent'])
         # The adjustment applies to links only; interviews pay their plain rate.
@@ -654,7 +656,8 @@ def report(conn: sqlite3.Connection, week: date | None = None, *, admin: bool = 
         "checked_daily": [sum(b["checked_daily"][i] for b in bidders) for i in range(7)],
         "unassigned": sum(count for (account_id, day), count in unique_emails.items()
                           if not owners_by_day.get((account_id, day))) if admin else 0,
-        "unmatched_interviews": sum(who is None for who, _ in interviews) if admin else 0,
+        "unmatched_interviews": sum(who is None for who, _, _ in interviews) if admin else 0,
+        "unmatched_reasons": dict(Counter(why for who, _, why in interviews if who is None)) if admin else {},
         "accounts": [{"id": identity, "label": label} for identity, label in account_labels.items()] if admin else []}
 
 
