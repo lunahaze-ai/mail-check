@@ -51,12 +51,11 @@ def test_extract_and_reuse(tmp_path, monkeypatch):
                            "sponsor":{"value":"Yes","quote":"no need of Sponsorship"}})
     monkeypatch.setattr(extract.LLMClient,"complete",complete)
     draft = client.post(path+"/suggest",json=body).json()
-    assert draft["reusable"] and draft["model"] and draft["warnings"]
-    assert draft["values"] == dict(name="Alex Example",phone="512-555-0123",address="123 Example St, Austin, TX 78701",
-                                   salary="170000-230000",sponsor="No",relocation="Yes")
+    assert draft["reusable"] and draft["model"] and not draft["warnings"]
+    assert draft["values"] == dict(name="Alex Example",phone="512-555-0123",address="123 Example St, Austin, TX 78701")
     assert client.get(path).status_code == 404
     save = dict(**body,source=draft["source"],useAccountResume=True,defaultsVersion="",
-                fields=dict(name="Alex Example",same=True,address=draft["values"]["address"]),overrides={})
+                fields=dict(name="Alex Example",same=True,address=draft["values"]["address"]))
     assert client.post(path,json=save).is_success
     assert client.get(path).json()["pdf"] == data
     save["revision"]=client.get(path).json()["revision"]

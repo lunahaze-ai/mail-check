@@ -56,12 +56,6 @@ def validate_fields(fields):
     check(type(fields.get("same")) is bool)
 
 
-def consistent(shared, overrides):
-    effective = {**shared, **overrides}
-    if overrides.get("unrestricted") == "Yes" and effective.get("authorized") != "Yes":
-        raise HTTPException(422, "Full-time authorization requires US work authorization. Check individual overrides.")
-
-
 def answers(data):
     check(isinstance(data, dict) and data.keys() <= KEYS)
     for key, value in data.items():
@@ -79,6 +73,12 @@ def answers(data):
 def defaults(c):
     row = c.execute("SELECT revision,answers FROM pilot_defaults WHERE id=1").fetchone()
     return dict(version=row[0], values=json.loads(row[1])) if row else dict(version="", values={})
+
+
+def sync_defaults(c):
+    # Invalidate cached companion snapshots that included applicant overrides.
+    shared = defaults(c)
+    return {**shared, "version": "shared-only-" + shared["version"]}
 
 
 def account(c, aid):
@@ -112,7 +112,7 @@ def install(app):
         # Frequent authorization checks need neither contact details nor answer values.
         with db.session() as c:
             rows = c.execute("SELECT a.id,a.email,p.revision,p.fields,a.created_at" + ACTIVE + " AND p.revision IS NOT NULL")
-            return dict(defaults={"version": defaults(c)["version"]}, accounts=[
+            return dict(defaults={"version": sync_defaults(c)["version"]}, accounts=[
                 dict(id=i, email=email, revision=rev, generation=generation, fields={"name": json.loads(data)["fields"]["name"]})
                 for i, email, rev, data, generation in rows])
 
@@ -121,7 +121,7 @@ def install(app):
         with db.session() as c:
             rows = c.execute("SELECT a.id,a.email,p.revision,p.fields" + ACTIVE + " ORDER BY a.id")
             return dict(defaults=defaults(c), accounts=[
-                dict(id=i, email=email, revision=rev or "", **json.loads(data or "{}"))
+                dict(id=i, email=email, revision=rev or "", fields=json.loads(data)["fields"] if data else None)
                 for i, email, rev, data in rows])
 
     @router.get("/profiles/{aid}")
@@ -130,7 +130,7 @@ def install(app):
             email, _, rev, fields, pdf = account(c, aid)
             if not rev:
                 raise HTTPException(404)
-            return dict(email=email, revision=rev, pdf=pdf, defaults=defaults(c), **json.loads(fields))
+            return dict(email=email, revision=rev, pdf=pdf, defaults=sync_defaults(c), fields=json.loads(fields)["fields"], overrides={})
 
     @router.post("/profiles/{aid}/suggest")
     def suggest(aid: int, body: dict):
@@ -163,8 +163,6 @@ def install(app):
             c.execute("BEGIN IMMEDIATE")
             if defaults(c)["version"] != body.get("version"):
                 raise HTTPException(409, "Answers changed. Reload before saving.")
-            for row in c.execute("SELECT p.fields" + ACTIVE + " AND p.revision IS NOT NULL"):
-                consistent(values, json.loads(row[0])["overrides"])
             c.execute("INSERT OR REPLACE INTO pilot_defaults VALUES(1,?,?)", (uuid.uuid4().hex, json.dumps(values)))
         return {"saved": True}
 
@@ -181,13 +179,12 @@ def install(app):
             parsed = re.fullmatch(r"[^,]+, *[^,0-9]+, *([A-Z]{2}) +\d{5}(-\d{4})?", address)
             if not parsed or parsed[1] not in "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split():
                 raise HTTPException(422, "Use street, city, two-letter US state and ZIP for each address.")
-        data = dict(fields=fields, overrides=answers(body.get("overrides")))
+        data = dict(fields=fields)
         with db.session() as c:
             c.execute("BEGIN IMMEDIATE")
             email, generation, rev, old, resume = account(c, aid)
             if (rev or "") != body.get("revision") or email != body.get("email"):
                 raise HTTPException(409, "Mailbox or profile changed. Reload before saving.")
-            consistent(defaults(c)["values"], data["overrides"])
             if old:
                 check(json.loads(old)["fields"]["name"] == fields["name"])
             if body.get("source") or body.get("useAccountResume"):

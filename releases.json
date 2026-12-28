@@ -1,5 +1,13 @@
 [
   {
+    "version": "4.33.1",
+    "date": "2026-12-28",
+    "title": "Use global answers for every Pilot applicant",
+    "changes": [
+      "Edit shared answers once in Global answers. Individual profiles now contain only personal details and résumés."
+    ]
+  },
+  {
     "version": "4.33.0",
     "date": "2026-12-28",
     "title": "Prefill Bid Pilot from account profiles",

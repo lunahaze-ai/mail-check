@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.33.1 — 2026-12-28
+
+Use global answers for every Pilot applicant
+
+- Edit shared answers once in Global answers. Individual profiles now contain only personal details and résumés.
+
 ## 4.33.0 — 2026-12-28
 
 Prefill Bid Pilot from account profiles

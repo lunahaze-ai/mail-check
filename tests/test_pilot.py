@@ -31,6 +31,21 @@ def test_admin_sync(tmp_path, monkeypatch):
     assert "pdf" not in entry and "overrides" not in entry
     assert client.post(url+"/1", json=body).status_code == 409
     assert "pdf" not in client.get(url).text
+    # Older clients and existing database rows cannot supersede global answers.
+    with db.session() as c:
+        import json
+        legacy = dict(fields=body["fields"], overrides={"unrestricted":"Yes","sponsor":"Yes"})
+        c.execute("UPDATE pilot_profiles SET fields=? WHERE account_id=1", (json.dumps(legacy),))
+    assert "overrides" not in client.get(url).json()["accounts"][0]
+    old = client.get(url+"/1").json()
+    assert old["overrides"] == {} and old["defaults"]["version"] != ""
+    assert client.post("/api/pilot/defaults",json={"version":"","values":{"authorized":"No","sponsor":"No"}}).is_success
+    synced = client.get(url+"/1").json()
+    assert synced["defaults"]["values"]["sponsor"] == "No"
+    assert synced["defaults"]["version"] != old["defaults"]["version"]
+    assert synced["defaults"]["version"] == client.get("/api/pilot/directory").json()["defaults"]["version"]
+    assert client.post(url+"/1",json={**body,"revision":synced["revision"],"overrides":{"sponsor":"Yes"}}).is_success
+    assert client.get(url+"/1").json()["overrides"] == {}
     rev = client.get(url+"/1").json()["revision"]
     waits = "/api/pilot/waits"
     pending = dict(account=1, revision=rev, employer="Example", attempt=str(uuid.uuid4()))

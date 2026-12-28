@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { api, request } from "@/lib/api"
 
 type Values = Record<string, string>
-type Profile = {id:number, email:string, revision:string, fields?:{same?:boolean, home?:string, name?:string} & Record<string,string | boolean>, overrides?:Values}
+type Profile = {id:number, email:string, revision:string, fields?:{same?:boolean, home?:string, name?:string} & Record<string,string | boolean>}
 type Index = {defaults:{version:string, values:Values}, accounts:Profile[]}
 type Draft = {values:Values,source:string,filename:string,reusable:boolean,model:boolean,warnings:string[],mismatch:boolean}
 async function readPdf(file?:File){
@@ -28,17 +28,15 @@ export default function Pilot(){
   const [offline,setOffline] = useState(false)
   const [same,setSame] = useState(false)
   const person = index?.accounts.find(a=>a.id===id)
-  const values = person ? person.overrides ?? {} : index?.defaults.values ?? {}
   const [file,setFile] = useState<File>()
   const [draft,setDraft] = useState<Draft>()
   const [edits,setEdits] = useState<Values>({})
-  const [overrides,setOverrides] = useState<Record<string,boolean>>({})
   const [reuse,setReuse] = useState(false)
   const [loading,setLoading] = useState(false)
   const [error,setError] = useState("")
   const [retry,refresh] = useState(0)
   function reset(){
-    setDraft(undefined); setFile(undefined); setReuse(false); setError(""); setEdits({}); setOverrides({})
+    setDraft(undefined); setFile(undefined); setReuse(false); setError(""); setEdits({})
   }
   useEffect(()=>{
     if(!person) return
@@ -62,14 +60,10 @@ export default function Pilot(){
     return ()=>controller.abort()
   },[person,file,retry])
   const suggestions = draft?.values ?? {}
-  const original = (k:string)=>String(person?.fields?.[k] || values[k] || index?.defaults.values[k] || "")
-  const inherited = (k:string)=>k in labels && (k in values || Boolean(index?.defaults.values[k]))
-  const proposed = (k:string)=>inherited(k) ? original(k) : original(k) || suggestions[k] || ""
-  const current = (k:string)=>edits[k] ?? proposed(k)
-  const override = (k:string)=>overrides[k] ?? (k in values || (!inherited(k) && !!suggestions[k]))
+  const original = (k:string)=>String(person?.fields?.[k] || index?.defaults.values[k] || "")
+  const current = (k:string)=>edits[k] ?? (original(k) || suggestions[k] || "")
   function update(k:string,v:string){
     setEdits(prev=>({...prev,[k]:v}))
-    if(person && k in labels) setOverrides(prev=>({...prev,[k]:true}))
   }
   const conflicts = Object.keys(suggestions).filter(k=>original(k) && original(k)!==suggestions[k] && current(k)!==suggestions[k])
   async function load(){
@@ -114,13 +108,12 @@ export default function Pilot(){
       const get = (k:string)=>String(form.get(k)??"").trim()
       setBusy(true);say("Saving…")
       try {
-        const answers = Object.fromEntries(Object.keys(labels).filter(k=>!person || form.has("override-"+k)).map(k=>[k,get(k)]))
         if(person){
           const file = form.get("pdf") as File
           const pdf = await readPdf(file)
           const fields = {...Object.fromEntries(Object.keys(contacts).map(k=>[k,get(k)])),same,home:same?"":get("home")}
-          await api.post("/api/pilot/profiles/"+id,{fields,overrides:answers,pdf,revision:person.revision,email:person.email,source:draft?.source,defaultsVersion:index.defaults.version,useAccountResume:reuse && !pdf})
-        }else await api.post("/api/pilot/defaults",{version:index.defaults.version,values:answers})
+          await api.post("/api/pilot/profiles/"+id,{fields,pdf,revision:person.revision,email:person.email,source:draft?.source,defaultsVersion:index.defaults.version,useAccountResume:reuse && !pdf})
+        }else await api.post("/api/pilot/defaults",{version:index.defaults.version,values:Object.fromEntries(Object.keys(labels).map(k=>[k,get(k)]))})
         await load()
         reset()
         say("Saved. Refresh Pilot before starting new applications.")
@@ -134,15 +127,13 @@ export default function Pilot(){
         {draft?.reusable && !file && <label><input type="checkbox" checked={reuse} onChange={e=>setReuse(e.target.checked)}/> Use account résumé · {draft.filename}</label>}
         {draft?.filename && !draft.reusable && !file && <span>Check {draft.filename} or attach a matching PDF up to 2 MB.</span>}
         <label>{person.revision?"Replace résumé (optional)":"Résumé"} · PDF up to 2 MB<input type="file" name="pdf" accept=".pdf" required={!person.revision && !reuse} onChange={e=>{setDraft(undefined);setReuse(false);setFile(e.target.files?.[0])}}/></label>
-        <h3>Individual answers</h3><p>Check Override to replace a shared answer. Leave unchecked to inherit.</p>
+        <p>Global answers apply automatically to every applicant.</p>
       </>}
-      {Object.entries(labels).map(([k,label])=><div key={k}>
-        {person && <label><input type="checkbox" name={"override-"+k} checked={override(k)} onChange={e=>setOverrides({...overrides,[k]:e.target.checked})}/> Override · </label>}
+      {!person && Object.entries(labels).map(([k,label])=><div key={k}>
         <label>{label} {["languages","english","salary"].includes(k)
           ? <input name={k} value={current(k)} onChange={e=>update(k,e.target.value)}/>
           : <select name={k} value={current(k)} onChange={e=>update(k,e.target.value)}><option value="">Manual review</option>
             {(k==="notice"?["1 week","2 weeks","3 weeks","4 weeks"]:["Yes","No"]).map(v=><option key={v}>{v}</option>)}</select>}</label>
-        {person && suggestions[k] && !inherited(k) && current(k)===suggestions[k] && <small>From profile or résumé</small>}
       </div>)}
       <button type="submit" disabled={busy||loading||!!draft?.mismatch}>Confirm and save</button>
     </form></>}
