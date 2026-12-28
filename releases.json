@@ -1,5 +1,21 @@
 [
   {
+    "version": "4.32.1",
+    "date": "2026-12-28",
+    "title": "More reliable Bid Pilot profile sync",
+    "changes": [
+      "Keep home and mailing addresses separate, validate answers before saving, and isolate replaced mailboxes."
+    ]
+  },
+  {
+    "version": "4.32.0",
+    "date": "2026-12-28",
+    "title": "Admin profiles for Bid Pilot",
+    "changes": [
+      "Manage shared answers, applicant resumes and application verification alerts from Settings. Job queues stay local."
+    ]
+  },
+  {
     "version": "4.31.2",
     "date": "2026-12-28",
     "title": "Quieter server start",

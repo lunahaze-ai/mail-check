@@ -930,6 +930,8 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
     if worker_secret:
         from .auto_bid_routes import install as install_auto_bid
         install_auto_bid(app)
+        from .pilot import install as install_pilot
+        install_pilot(app)
     from .feedback_routes import install as install_feedback
     install_feedback(app,gateway_managed=bool(worker_secret))
 

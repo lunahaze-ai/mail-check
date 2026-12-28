@@ -1,3 +1,4 @@
+import Pilot from "@/components/pilot"
 import AutoBidSettings from "@/components/auto-bid-settings"
 import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -132,10 +133,11 @@ function BidderNotificationSettings() {
 /** Settings for admins who are not the owner: only what is theirs. Workspace-wide
  * settings (model, checking, Outlook, local rules, privacy) stay with the owner. */
 export function PersonalSettingsPage() {
-  const { role } = useAuth()
+  const { role, session } = useAuth()
   const bidder = role === "bidder"
   const { supported: avatarSupported } = useAccountAvatars()
   const sections = [["appearance", "Appearance"], ["notifications", "Notifications"]]
+  if (role === "admin" && session?.workspace_id) sections.push(["pilot","Bid Pilot"])
   if (!bidder) sections.push(["desktop-app", "Desktop app"])
   if (avatarSupported) sections.unshift(["profile-photo", "Profile photo"])
   if (!bidder) sections.unshift(["sign-in", "Sign-in"])
@@ -148,6 +150,7 @@ export function PersonalSettingsPage() {
         <AppearanceSettings />
         {bidder ? <BidderNotificationSettings /> : <NotificationSettings />}
         {!bidder && <DesktopAppSettings />}
+        {role === "admin" && session?.workspace_id && <Pilot key={session.workspace_id} />}
         {bidder && <MyLocation />}
       </div></div>
     </div>
@@ -214,7 +217,7 @@ export default function SettingsPage({ bootstrap }: { bootstrap: Bootstrap }) {
   return <div className="page-wrap settings-page">
     <PageHeading title="Settings" description="Make OfferPath feel at home on your machine." action={<Button onClick={() => save.mutate(settings)} disabled={!dirty || save.isPending || !validIntervals}><Save size={15} />{save.isPending ? "Saving…" : dirty ? "Save changes" : "All saved"}</Button>} />
     {!bootstrap.readiness.model || !bootstrap.readiness.accounts ? <Card className="setup-checklist"><span className="setup-icon"><Sparkles size={17} /></span><div><p className="eyebrow">A SMALL FIRST-RUN CHECKLIST</p><h2>Three little steps to begin</h2><p>Connect a model, add a mailbox, and run your first check when you’re ready.</p><div className="checklist-steps"><a href="#model"><span className={bootstrap.readiness.model ? "step-done" : ""}>{bootstrap.readiness.model ? <Check size={13} /> : "1"}</span>Connect a model server</a><a href="/accounts"><span className={bootstrap.readiness.accounts ? "step-done" : ""}>{bootstrap.readiness.accounts ? <Check size={13} /> : "2"}</span>Connect a mailbox</a><a href="/"><span>3</span>Review your triage</a></div></div></Card> : null}
-    <div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{[["sign-in", "Sign-in"], ...(avatarSupported ? [["profile-photo", "Profile photo"]] : []), ["appearance", "Appearance"], ["model", "Model"], ["checking", "Checking"], ["notifications", "Notifications"], ["desktop-app", "Desktop app"], ["outlook", "Outlook"], ["rules", "Local rules"], ["privacy", "Privacy"], ...(session?.is_owner ? [["auto-bid", "Auto-Bid"]] : [])].map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}</nav>
+    <div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{[["sign-in", "Sign-in"], ...(avatarSupported ? [["profile-photo", "Profile photo"]] : []), ["appearance", "Appearance"], ["model", "Model"], ["checking", "Checking"], ["notifications", "Notifications"], ["desktop-app", "Desktop app"], ["outlook", "Outlook"], ["rules", "Local rules"], ["privacy", "Privacy"], ...(session?.role === "admin" && session.workspace_id ? [["pilot","Bid Pilot"]] : []), ...(session?.is_owner ? [["auto-bid", "Auto-Bid"]] : [])].map(([id, label]) => <a href={`#${id}`} key={id}>{label}</a>)}</nav>
       <div className="settings-sections">
         <div className="settings-form-sections">
         <PasswordSettings />
@@ -226,6 +229,7 @@ export default function SettingsPage({ bootstrap }: { bootstrap: Bootstrap }) {
         <DesktopAppSettings />
         <section id="outlook" className="settings-section"><div className="settings-section-title"><span className="section-symbol">M</span><div><h2>Outlook</h2><p>For personal Outlook.com, Hotmail, or Live.</p></div>{bootstrap.readiness.outlook && <Badge variant="muted">Ready</Badge>}</div><Card className="settings-card"><Field label="Microsoft application (client) ID" hint="From your Microsoft app registration."><input value={settings.outlook.client_id} onChange={(e) => update("outlook", "client_id", e.target.value)} placeholder="00000000-0000-0000-0000-000000000000" /></Field><p className="form-hint">Personal Microsoft accounts only.</p></Card></section>
         <section id="rules" className="settings-section"><div className="settings-section-title"><span className="section-symbol"><ShieldCheck size={17} /></span><div><h2>Local rules</h2><p>Label known senders before email reaches the model.</p></div></div><Card className="settings-card">{rules.length ? <div className="rules-list">{rules.map((rule, index) => <div className="rule-row" key={`${index}-${rule.category}`}><Badge variant="muted">{data.categories.find((item) => item.name === rule.category)?.label || rule.category}</Badge><span>{[rule.sender && `from ${rule.sender}`, rule.sender_domain && `domain ${rule.sender_domain}`, rule.subject_contains && `subject “${rule.subject_contains}”`].filter(Boolean).join(" · ")}</span><Button variant="ghost" size="sm" onClick={() => removeRule.mutate(index)} disabled={removeRule.isPending}>Remove</Button></div>)}</div> : <p className="form-hint">No local rules yet. Known job-board digests are filtered automatically.</p>}<div className="settings-grid rule-fields"><Field label="Label as"><select value={category} onChange={(e) => setCategory(e.target.value)}>{data.categories.map((item) => <option key={item.name} value={item.name}>{item.label}</option>)}</select></Field><Field label="Sender address"><input value={sender} onChange={(e) => setSender(e.target.value)} placeholder="alerts@example.com" /></Field><Field label="Sender domain"><input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" /></Field><Field label="Subject contains"><input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Application received" /></Field></div><Button size="sm" variant="outline" onClick={() => addRule.mutate()} disabled={addRule.isPending}><Plus size={14} />Add local rule</Button></Card></section>
+        {session?.role === "admin" && session.workspace_id && <Pilot key={session.workspace_id} />}
         {session?.is_owner && session.workspace_id && <AutoBidSettings key={session.workspace_id} workspace={session.workspace_id} />}
         <section id="privacy" className="settings-section"><div className="settings-section-title"><span className="section-symbol"><ShieldCheck size={17} /></span><div><h2>Privacy &amp; local data</h2><p>You stay in control of what crosses your device.</p></div></div><Card className="settings-card privacy-settings"><p>Sender, subject, and up to <strong>{settings.llm.max_body_chars.toLocaleString()}</strong> characters of each email body go to your configured model server for classification. Mailbox credentials stay in your OS keyring, and collection remains read-only. Replies are sent only when you click Send.</p><label className="acknowledge-row"><input type="checkbox" disabled={privacyBusy} checked={settings.privacy_ack} onChange={(e) => void privacy(e.target.checked)} /><span><strong>I understand and accept this</strong></span></label><dl><div><dt>Config file</dt><dd>{data.config_path}</dd></div><div><dt>Local database</dt><dd>{data.db_path}</dd></div></dl></Card></section>
         </div>

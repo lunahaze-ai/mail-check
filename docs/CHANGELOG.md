@@ -2,6 +2,18 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.32.1 — 2026-12-28
+
+More reliable Bid Pilot profile sync
+
+- Keep home and mailing addresses separate, validate answers before saving, and isolate replaced mailboxes.
+
+## 4.32.0 — 2026-12-28
+
+Admin profiles for Bid Pilot
+
+- Manage shared answers, applicant resumes and application verification alerts from Settings. Job queues stay local.
+
 ## 4.31.2 — 2026-12-28
 
 Quieter server start

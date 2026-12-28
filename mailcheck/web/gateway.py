@@ -713,6 +713,8 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
         if any(segment in ('.','..') for segment in normalized.split('/')) or '\\' in normalized:
             raise HTTPException(400,'Invalid API path.')
         identity=request.state.identity
+        if normalized.startswith('api/pilot/') and (identity['role'] != 'admin' or identity.get('must_change_password')):
+            raise HTTPException(403, 'Admin sign-in required.')
         if normalized.startswith('api/v1/auto-bid/admin/') and not auto_bid_admin:
             raise HTTPException(404, 'Not found.')
         if normalized.startswith('api/v1/applicants/') and identity['role'] != 'companion':
@@ -792,7 +794,7 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
                 'x-offerpath-auto-bid-generation': identity['accountGeneration'],
                 'x-offerpath-auto-bid-bidder': str(identity['bidderId']),
             })
-        elif identity['role'] == 'admin' and path.startswith(('api/sourcing/', 'api/browser-confirmation/')):
+        elif identity['role'] == 'admin' and path.startswith(('api/sourcing/', 'api/browser-confirmation/', 'api/pilot/')):
             headers['x-offerpath-auto-bid-operator'] = 'admin:' + str(identity['user_id'])
         if auto_bid_admin:
             headers['x-offerpath-auto-bid-admin'] = 'owner'
@@ -865,6 +867,8 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
             response_headers["Server-Timing"] = f"gateway;dur={prep_ms:.1f}, worker;dur={worker_ms:.1f}"
             if now - arrival >= 3:
                 logging.getLogger(__name__).warning("Slow Dashboard request: gateway=%.0fms worker=%.0fms", prep_ms, worker_ms)
+        if normalized.startswith("api/pilot/"):
+            response_headers["Cache-Control"] = "private, no-store"
         response_type = Response
         if safe_read and result.is_success and result.headers.get('content-type','').startswith('application/json'):
             response_type = CompressedPageResponse
