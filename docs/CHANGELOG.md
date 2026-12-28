@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 4.33.0 — 2026-12-28
+
+Prefill Bid Pilot from account profiles
+
+- Select a mailbox to review contact details and answers extracted from its profile and résumé using the configured local model. Reuse eligible PDFs without uploading again.
+
 ## 4.32.1 — 2026-12-28
 
 More reliable Bid Pilot profile sync

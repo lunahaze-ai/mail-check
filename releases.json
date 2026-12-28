@@ -1,5 +1,13 @@
 [
   {
+    "version": "4.33.0",
+    "date": "2026-12-28",
+    "title": "Prefill Bid Pilot from account profiles",
+    "changes": [
+      "Select a mailbox to review contact details and answers extracted from its profile and résumé using the configured local model. Reuse eligible PDFs without uploading again."
+    ]
+  },
+  {
     "version": "4.32.1",
     "date": "2026-12-28",
     "title": "More reliable Bid Pilot profile sync",

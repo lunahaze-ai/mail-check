@@ -407,7 +407,8 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
     @app.post('/_internal/model/acquire')
     async def acquire(request:Request):
         # asyncio.Semaphore queues pending tasks FIFO. Lease expiry recovers dead workers.
-        try:await asyncio.wait_for(model_slots.acquire(),timeout=600)
+        wait_seconds = 3 if request.headers.get('x-offerpath-short-wait') == '1' else 600
+        try:await asyncio.wait_for(model_slots.acquire(),timeout=wait_seconds)
         except asyncio.TimeoutError:raise HTTPException(503,'The shared model queue is busy.')
         try:
             if not await asyncio.to_thread(pool.authenticate_worker,request.headers.get('x-offerpath-worker','')):

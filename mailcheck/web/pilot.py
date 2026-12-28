@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from .. import db
+from .. import db, account_profiles, pilot_extract
 
 KEYS = set("authorized unrestricted sponsor languages english salary notice remote hybrid onsite relocation".split())
 CONTACT = set("name phone address home linkedin github portfolio website".split())
@@ -132,6 +132,29 @@ def install(app):
                 raise HTTPException(404)
             return dict(email=email, revision=rev, pdf=pdf, defaults=defaults(c), **json.loads(fields))
 
+    @router.post("/profiles/{aid}/suggest")
+    def suggest(aid: int, body: dict):
+        with db.session() as c:
+            email, _, rev, _, saved = account(c, aid)
+            if body.get("email") != email or body.get("revision") != (rev or ""):
+                raise HTTPException(409, "Mailbox changed. Reload settings.")
+            text, meta, token = pilot_extract.source(c, aid)
+            stored = account_profiles.resume_bytes(c, aid)
+        raw = stored["data"] if stored else b""
+        if body.get("pdf"):
+            check(isinstance(body["pdf"],str) and len(body["pdf"])<=2796204)
+            try:
+                raw = base64.b64decode(body["pdf"], validate=True)
+            except ValueError:
+                raise HTTPException(422,"Invalid PDF") from None
+            check(raw.startswith(b"%PDF-") and len(raw)<=2097152)
+        elif saved and not raw:
+            raw = base64.b64decode(saved)
+        result = pilot_extract.suggest(text, raw, email)
+        reusable = bool(stored and not body.get("pdf") and raw.startswith(b"%PDF-")
+                        and b"%%EOF" in raw[-1024:] and len(raw)<=2097152 and not result["mismatch"])
+        return dict(**result,source=token,filename=meta.get("filename",""),reusable=reusable)
+
     @router.post("/defaults")
     def save_defaults(body: dict):
         values = answers(body.get("values"))
@@ -167,7 +190,15 @@ def install(app):
             consistent(defaults(c)["values"], data["overrides"])
             if old:
                 check(json.loads(old)["fields"]["name"] == fields["name"])
+            if body.get("source") or body.get("useAccountResume"):
+                _, _, token = pilot_extract.source(c, aid)
+                if token != body.get("source") or body.get("defaultsVersion") != defaults(c)["version"]:
+                    raise HTTPException(409, "Profile, résumé or global answers changed. Reload and review.")
             pdf = body.get("pdf") or resume
+            if body.get("useAccountResume") is True:
+                stored = account_profiles.resume_bytes(c, aid)
+                check(stored and not body.get("pdf"))
+                pdf = base64.b64encode(stored["data"]).decode()
             check(isinstance(pdf, str) and len(pdf) <= 2_796_204)
             try:
                 raw = base64.b64decode(pdf, validate=True)

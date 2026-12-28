@@ -31,12 +31,13 @@ def shared_model_slot(operation):
     def run(*args,**kwargs):
         from ..workspaces import current_workspace
         context=current_workspace()
+        interactive = bool(args and getattr(args[0], "short_queue_wait", False) is True)
         if context is not None:
             # Same-host shared processes must finish an admitted multi-batch job
             # even after the gateway stops accepting HTTP during graceful drain.
             from ..shared.state import OperationLock,atomic_json
             lock=OperationLock(context.control_root/'shared-runtime'/'model.lock')
-            if not lock.acquire(timeout=600):
+            if not lock.acquire(timeout=3 if interactive else 600):
                 from .client import OllamaBusy
                 raise OllamaBusy('The shared model queue is busy. Try again shortly.',category='connect')
             status=context.control_root/'shared-runtime'/'model-state.json'
@@ -54,7 +55,10 @@ def shared_model_slot(operation):
         from .client import OllamaBusy
         with httpx.Client(trust_env=False,timeout=610) as client:
             try:
-                result=client.post(gateway+'/_internal/model/acquire',headers={'x-offerpath-worker':token})
+                headers = {'x-offerpath-worker':token}
+                if interactive:
+                    headers['x-offerpath-short-wait'] = '1'
+                result=client.post(gateway+'/_internal/model/acquire',headers=headers)
                 result.raise_for_status();lease=result.json()['lease']
             except (httpx.HTTPError,ValueError,KeyError) as exc:
                 raise OllamaBusy('The shared model queue is unavailable. Try again shortly.',category='connect') from exc
