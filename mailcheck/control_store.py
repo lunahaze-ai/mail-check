@@ -53,6 +53,8 @@ class ControlStore:
             conn.executescript(SCHEMA + AVATAR_SCHEMA)
             if 'removed_at' not in {r[1] for r in conn.execute('PRAGMA table_info(users)')}:
                 conn.execute('ALTER TABLE users ADD COLUMN removed_at REAL')
+            if "pending_until" not in {r[1] for r in conn.execute("PRAGMA table_info(pilot_devices)")}:
+                conn.execute("ALTER TABLE pilot_devices ADD COLUMN pending_until INTEGER")
             if 'job_links_access' not in {r[1] for r in conn.execute('PRAGMA table_info(users)')}:
                 conn.execute('ALTER TABLE users ADD COLUMN job_links_access INTEGER NOT NULL DEFAULT 0')
             conn.execute("INSERT OR IGNORE INTO workspaces VALUES('legacy','Original workspace',NULL,1)")

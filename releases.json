@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.4.1",
+    "date": "2026-12-29",
+    "title": "More reliable Pilot pairing",
+    "changes": [
+      "Only show confirmed companion connections for new Pilot clients and expire unfinished pairing attempts."
+    ]
+  },
+  {
     "version": "5.4.0",
     "date": "2026-12-29",
     "title": "Pair Bid Pilot once per Windows account",

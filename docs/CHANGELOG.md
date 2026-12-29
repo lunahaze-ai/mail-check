@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.4.1 — 2026-12-29
+
+More reliable Pilot pairing
+
+- Only show confirmed companion connections for new Pilot clients and expire unfinished pairing attempts.
+
 ## 5.4.0 — 2026-12-29
 
 Pair Bid Pilot once per Windows account

@@ -784,6 +784,8 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
             response_headers["Server-Timing"] = f"gateway;dur={prep_ms:.1f}, worker;dur={worker_ms:.1f}"
             if now - arrival >= 3:
                 logging.getLogger(__name__).warning("Slow Dashboard request: gateway=%.0fms worker=%.0fms", prep_ms, worker_ms)
+        if request.state.pilot_auth and path=="api/pilot/directory" and result.is_success:
+            await asyncio.to_thread(pilot_devices.activate,store,request.state.pilot_auth,identity["workspace_id"])
         if normalized.startswith("api/pilot/"):
             response_headers["Cache-Control"] = "private, no-store"
         response_type = Response

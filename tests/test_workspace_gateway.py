@@ -626,3 +626,29 @@ def test_pilot_device_expiry_and_password_reset(system):
             conn.execute("UPDATE pilot_devices SET expires=4102444800")
         store.change_password(store.owner_token,"different-owner-password-123")
         assert c.get("/api/pilot/directory",headers=headers).status_code==401
+
+
+def test_device_pairing_requires_confirmed_companion(system):
+    import hashlib
+    app,store,_=system
+    real=httpx.AsyncClient
+    transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"accounts":[]}))
+    with TestClient(app) as c, patch("mailcheck.web.gateway.httpx.AsyncClient",side_effect=lambda **kw:real(transport=transport,**kw)):
+        login(c)
+        url="/api/pilot/devices"
+        for letter in ("a","b"):
+            secret=letter*64
+            response=c.post(url,headers={"origin":"http://testserver"},json=dict(action="pair",confirm=True,
+                digest=hashlib.sha256(secret.encode()).hexdigest(),name="Windows"))
+            assert response.is_success,response.text
+            headers={"authorization":"Bearer pilot_"+secret}
+            assert c.get(url).json()==[]
+            assert c.get("/api/pilot/waits",headers=headers).status_code==401
+            if letter=="a":
+                with store.connect() as db:
+                    db.execute("UPDATE pilot_devices SET pending_until=0")
+                assert c.get("/api/pilot/directory",headers=headers).status_code==401
+            else:
+                assert c.get("/api/pilot/directory",headers=headers).is_success
+                assert c.get(url).json()[0]["id"]==response.json()["id"]
+                assert c.get("/api/pilot/waits",headers=headers).is_success
