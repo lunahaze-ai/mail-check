@@ -575,3 +575,54 @@ def test_held_removal_cannot_outlive_owner_logout(system):
                 assert store.workspace(wid)['enabled']==1
                 assert wid not in pool.suspended
         asyncio.run(scenario())
+
+
+def test_pilot_device_scope_and_revocation(system):
+    import hashlib
+    app,store,pool=system
+    secret="a"*64
+    headers={"authorization":"Bearer pilot_"+secret,"x-offerpath-workspace":"legacy"}
+    real=httpx.AsyncClient
+    transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"operator":r.headers["x-offerpath-operator"],"leak":"authorization" in r.headers}))
+    url="/api/pilot/devices"
+    with TestClient(app) as c, patch("mailcheck.web.gateway.httpx.AsyncClient",side_effect=lambda **kw:real(transport=transport,**kw)):
+        login(c)
+        body=dict(action="pair",digest=hashlib.sha256(secret.encode()).hexdigest(),name="Test PC")
+        origin={"origin":"http://testserver"}
+        assert c.post(url,json=body).status_code==403
+        response=c.post(url,json=body,headers=origin)
+        assert response.status_code==200,response.text
+        ident=response.json()["id"]
+        assert c.get(url).json()[0]["id"]==ident
+        c.post("/api/auth/logout")
+        c.cookies.clear()
+        for path in ("directory","profiles/3","waits"):
+            r=c.get("/api/pilot/"+path,headers=headers)
+            assert r.json()=={"operator":"admin:1","leak":False},r.text
+        assert c.post("/api/pilot/sheets/2",headers=headers,json={"action":"list"}).is_success
+        assert c.get("/api/pilot/directory",headers={**headers,"x-offerpath-workspace":"other"}).status_code==409
+        for path in (url,"/api/admin/users","/api/pilot/profiles","/api/pilot/waits/one/message/2"):
+            assert c.get(path,headers=headers).status_code==401
+        assert c.post("/api/pilot/profiles/3",headers=headers,json={}).status_code==401
+        login(c)
+        assert c.post(url,json=dict(action="revoke",id=ident),headers=origin).json()==[]
+        assert c.get("/api/pilot/directory",headers=headers).status_code==401
+
+
+def test_pilot_device_expiry_and_password_reset(system):
+    import hashlib
+    app,store,pool=system
+    with TestClient(app) as c:
+        login(c)
+        secret="c"*64
+        result=c.post("/api/pilot/devices",headers={"origin":"http://testserver"},
+                      json={"action":"pair","digest":hashlib.sha256(secret.encode()).hexdigest(),"name":"Demo"})
+        assert result.is_success
+        headers={"authorization":"Bearer pilot_"+secret}
+        with store.connect() as conn:
+            conn.execute("UPDATE pilot_devices SET expires=0")
+        assert c.get("/api/pilot/directory",headers=headers).status_code==401
+        with store.connect() as conn:
+            conn.execute("UPDATE pilot_devices SET expires=4102444800")
+        store.change_password(store.owner_token,"different-owner-password-123")
+        assert c.get("/api/pilot/directory",headers=headers).status_code==401

@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.4.0 — 2026-12-29
+
+Pair Bid Pilot once per Windows account
+
+- Connect browsers through the companion and revoke paired devices from Bid Pilot settings.
+
 ## 5.3.1 — 2026-12-29
 
 Simpler sheet settings

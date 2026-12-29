@@ -1,4 +1,5 @@
 import "./pilot.css"
+import PilotDevices from "./pilot-devices"
 import Distribution from "./pilot-distribution"
 import { Compass, RefreshCw, Check, Users } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -101,6 +102,7 @@ export default function Pilot(){
       <div><h2>Bid Pilot</h2><p>Keep this tab open while applying. Choose which collected links go to bidder sheets. Apply queues stay local.</p></div>
     </div>
     <div className="pilot-card">
+    {index && <PilotDevices/>}
     {index && <div className="pilot-picker">
       <label htmlFor="pilot-person">Editing</label>
       <span><Users size={14}/> {configured} of {index.accounts.length} profiles set up</span>

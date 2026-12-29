@@ -283,6 +283,9 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
         response.delete_cookie('mailcheck_session',path='/')
         return response
 
+    from . import pilot_devices
+    pilot_devices.install(app,store,COOKIE)
+
     def identity_for(token):
         return store.identity(token) or bidder_access.identity(token)
 
@@ -321,7 +324,14 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
             request.state.read_deadline=asyncio.get_running_loop().time()+READ_REQUEST_TIMEOUT
         try:
             async with asyncio.timeout(AUTH_REQUEST_TIMEOUT):
-                identity = None if public_file else await asyncio.to_thread(identity_for, request.cookies.get(COOKIE))
+                auth=request.headers.get("authorization","")
+                request.state.pilot_auth=auth if auth.startswith("Bearer pilot_") else None
+                if request.state.pilot_auth:
+                    identity=await asyncio.to_thread(pilot_devices.authenticate,store,auth,request.method,path)
+                    if not identity:
+                        return JSONResponse({"error":"Pilot device unavailable."},401)
+                else:
+                    identity = None if public_file else await asyncio.to_thread(identity_for, request.cookies.get(COOKIE))
         except (TimeoutError,sqlite3.Error) as exc:
             request.state.failure_evidence = failure(exc)
             logging.getLogger(__name__).warning('Session storage is busy or unavailable (%s); authentication request deferred.',type(exc).__name__)
@@ -330,7 +340,7 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
             request.state.failure_evidence = failure(exc)
             return JSONResponse({'error':'Owner authentication is unavailable. Restore the original sign-in file.'},503)
         request.state.identity=identity
-        if path!='/api/auth/logout':await note_visit(identity,request)
+        if not request.state.pilot_auth and path!='/api/auth/logout':await note_visit(identity,request)
         public=path in ('/login','/api/auth/login','/api/auth/logout','/api/auth/session') or path.startswith(('/assets/','/static/'))
         if not public:
             if not identity:
@@ -670,7 +680,9 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
         # A reset, suspension, logout or workspace switch may have completed
         # since the initial middleware check.
         async def validate_dispatch():
-            if identity['role']=='bidder':
+            if request.state.pilot_auth:
+                await asyncio.to_thread(pilot_devices.recheck,store,request.state.pilot_auth,request.method,request.url.path,identity)
+            elif identity['role']=='bidder':
                 await asyncio.to_thread(bidder_access.validate_dispatch,request.cookies.get(COOKIE),identity['workspace_id'])
             else:
                 await asyncio.to_thread(store.validate_dispatch,request.cookies.get(COOKIE),identity['workspace_id'],

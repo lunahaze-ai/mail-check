@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.4.0",
+    "date": "2026-12-29",
+    "title": "Pair Bid Pilot once per Windows account",
+    "changes": [
+      "Connect browsers through the companion and revoke paired devices from Bid Pilot settings."
+    ]
+  },
+  {
     "version": "5.3.1",
     "date": "2026-12-29",
     "title": "Simpler sheet settings",
