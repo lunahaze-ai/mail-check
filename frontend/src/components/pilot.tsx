@@ -1,4 +1,5 @@
 import "./pilot.css"
+import Distribution from "./pilot-distribution"
 import { Compass, RefreshCw, Check, Users } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, request } from "@/lib/api"
@@ -97,7 +98,7 @@ export default function Pilot(){
   }
   return <section id="pilot" className="settings-section pilot-panel">
     <div className="settings-section-title"><span className="section-symbol"><Compass size={18}/></span>
-      <div><h2>Bid Pilot</h2><p>Keep this tab open while applying. Job links and queues stay on your laptop.</p></div>
+      <div><h2>Bid Pilot</h2><p>Keep this tab open while applying. Choose which collected links go to bidder sheets. Apply queues stay local.</p></div>
     </div>
     <div className="pilot-card">
     {index && <div className="pilot-picker">
@@ -111,6 +112,7 @@ export default function Pilot(){
       </select>
     </div>}
     {!index && !status && <p role="status">Loading your workspace…</p>}
+    {person?.revision && <Distribution key={person.id+person.revision} person={person}/>}
     {offline && <p role="alert">Inbox alerts unavailable. Check your mail manually.</p>}
     <div aria-live="polite">{waits.map(w=><article className="pilot-verification" key={w.attempt}>
       <strong>{w.employer} · {w.title || "Application"}</strong>

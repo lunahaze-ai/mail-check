@@ -334,4 +334,6 @@ def install(app):
                         "X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"})
         raise HTTPException(404,"Verification mail unavailable or ambiguous")
 
+    from .pilot_sheets import attach
+    attach(router, admin, account)
     app.include_router(router)

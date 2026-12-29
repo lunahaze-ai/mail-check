@@ -39,3 +39,25 @@
   #pilot .pilot-save button {width:100%}
 }
 .pilot-panel .pilot-verification { display:grid; gap:6px; padding:14px; margin-block:10px; border:1px solid currentColor; border-radius:12px; overflow-wrap:anywhere }
+#pilot .pilot-distribution {border:1px solid var(--border);border-radius:12px;padding:0 16px;min-width:0}
+#pilot .pilot-distribution summary {cursor:pointer;font-weight:600;padding:14px 0}
+#pilot .pilot-distribution summary span {float:right;color:var(--muted-foreground);font-weight:500;font-size:13px}
+#pilot .pilot-distribution fieldset {gap:12px;padding-block:12px;border-top:1px solid var(--border)}
+#pilot .pilot-distribution label {display:flex;gap:10px;align-items:center;cursor:pointer;min-height:36px}
+#pilot .pilot-distribution small {display:block;font-weight:400;overflow-wrap:anywhere}
+#pilot .pilot-distribution table {table-layout:fixed;width:100%;border-collapse:collapse;font-size:13px}
+#pilot .pilot-distribution th {font-weight:550;padding:8px;text-align:left;overflow-wrap:anywhere}
+#pilot .pilot-distribution thead {background:var(--wash);color:var(--muted-foreground)}
+#pilot .pilot-distribution th:not(:first-child) {text-align:center;width:26%}
+#pilot .pilot-distribution td label {justify-content:center;font-variant-numeric:tabular-nums}
+#pilot .pilot-distribution tbody tr {border-bottom:1px solid var(--border)}
+#pilot .pilot-distribution tbody tr:hover {background:var(--wash)}
+#pilot .pilot-others {display:grid;gap:6px}
+#pilot .pilot-others label>small {margin-left:auto;text-align:right}
+#pilot .pilot-distribution .pilot-save {padding-block:12px}
+#pilot .pilot-distribution .secondary {color:var(--foreground);background:transparent;border-color:var(--border)}
+@container (max-width:400px) {
+  #pilot .pilot-distribution summary span {float:none;display:block}
+  #pilot .pilot-distribution th {padding:6px 2px;font-size:12px}
+  #pilot .pilot-others label {flex-wrap:wrap}
+}

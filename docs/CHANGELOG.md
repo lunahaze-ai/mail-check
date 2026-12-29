@@ -2,6 +2,24 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.3.1 — 2026-12-29
+
+Simpler sheet settings
+
+- Choose both job categories in one list and review daily distribution at a glance.
+
+## 5.3.0 — 2026-12-29
+
+One search for multiple applicants
+
+- Choose additional applicants for new Pilot links. Each uses their own filters, sheets and Apply queue.
+
+## 5.2.0 — 2026-12-29
+
+Bid Pilot sheet distribution
+
+- Choose separate bidder sheets for one-page and complex jobs. OfferPath filters new links before splitting them equally. Preview and import eligible rows from Pilot without copying links.
+
 ## 5.1.1 — 2026-12-28
 
 Prevent stale verification links

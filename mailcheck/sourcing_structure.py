@@ -166,7 +166,7 @@ def structure(conn, tab, operation, revision, command):
         return sheets.snapshot(conn, tab)
 
 
-def append_cells(conn, tab, rows, *, validated_import=False, work_date="all"):
+def append_cells(conn, tab, rows, *, validated_import=False, work_date="all", inserted=None):
     columns = conn.execute(
         "SELECT id,kind FROM native_columns WHERE tab_id=? ORDER BY position,id",
         (tab["id"],),
@@ -213,6 +213,8 @@ def append_cells(conn, tab, rows, *, validated_import=False, work_date="all"):
 
     from .sourcing_filters import filter_rows
     filtered=filter_rows(conn,tab,ids)
+    if inserted is not None:
+        inserted.extend(ids)
     sheets.compact_blank_rows(conn, tab["id"])
     return filtered
 

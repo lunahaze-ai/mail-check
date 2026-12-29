@@ -1,5 +1,29 @@
 [
   {
+    "version": "5.3.1",
+    "date": "2026-12-29",
+    "title": "Simpler sheet settings",
+    "changes": [
+      "Choose both job categories in one list and review daily distribution at a glance."
+    ]
+  },
+  {
+    "version": "5.3.0",
+    "date": "2026-12-29",
+    "title": "One search for multiple applicants",
+    "changes": [
+      "Choose additional applicants for new Pilot links. Each uses their own filters, sheets and Apply queue."
+    ]
+  },
+  {
+    "version": "5.2.0",
+    "date": "2026-12-29",
+    "title": "Bid Pilot sheet distribution",
+    "changes": [
+      "Choose separate bidder sheets for one-page and complex jobs. OfferPath filters new links before splitting them equally. Preview and import eligible rows from Pilot without copying links."
+    ]
+  },
+  {
     "version": "5.1.1",
     "date": "2026-12-28",
     "title": "Prevent stale verification links",

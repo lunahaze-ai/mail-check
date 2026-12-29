@@ -94,7 +94,7 @@ def role_settings(conn):
                          "keywords":by_account.get(row["id"],[])}
                          for row in conn.execute("SELECT id,label,email FROM accounts ORDER BY label")]}
 
-def filter_rows(conn,tab,ids):
+def filter_rows(conn,tab,ids,*,preview=None,exclude=()):
     """Only supplied incoming rows can be deleted. Keep the first incoming copy."""
     from .sourcing_structure import reorder, ordered_rows
     from .native_sourcing import LINK_RETENTION_SECONDS
@@ -103,7 +103,7 @@ def filter_rows(conn,tab,ids):
     ids=set(ids)
     report(0,len(ids))
     summary={'duplicates':0,'blocked_companies':0,'blocked_roles':0,'interviewing':0,'completed':0}
-    if not ids:return summary
+    if not ids:return {} if preview is not None else summary
     blocked={company_key(name) for name in companies(conn)}
     blocked_roles=[role_key(keyword) for keyword in roles(conn,tab['account_id'])]
     now = time.time()
@@ -116,6 +116,12 @@ def filter_rows(conn,tab,ids):
         ORDER BY r.position,r.id''',(tab['account_id'],tab['id'],cutoff,cutoff))
     values={}
     for row in rows:values.setdefault(row['id'],{'added':row['added']})[row['kind']]=row['value']
+    if preview is not None:
+        # Simulate incoming or existing unchecked rows without changing the grid.
+        for row_id in exclude:
+            values.pop(row_id, None)
+        values.update(preview)
+        reasons = {}
     seen={link_key(v['link']) for key,v in values.items() if key not in ids and v.get('link','').strip()}
     limits=Limits(conn,tab['account_id'],datetime.fromtimestamp(now,timezone.utc))
     for key,v in values.items():
@@ -142,12 +148,16 @@ def filter_rows(conn,tab,ids):
             entry=refused.setdefault((reason,company),{'company':v['company'].strip()[:200],'links':0,**limit})
             entry['links']+=1
         if reason:
-            conn.execute('DELETE FROM native_rows WHERE id=? AND tab_id=?',(key,tab['id']))
+            if preview is not None:
+                reasons[key] = reason
+            else:
+                conn.execute('DELETE FROM native_rows WHERE id=? AND tab_id=?',(key,tab['id']))
             summary[reason]+=1
         else:
             seen.add(link)
             if v.get('check')=='true':limits.completed(v.get('company',''),now)
     report(len(ids),len(ids))
+    if preview is not None:return reasons
     if sum(summary.values()):reorder(conn,ordered_rows(conn,tab['id']))
     # Name the companies, so a refused link is never a mystery. The list is bounded for storage.
     if refused:summary['companies']=list(refused.values())[:50]

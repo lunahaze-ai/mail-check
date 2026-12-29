@@ -15,7 +15,7 @@ from . import config, mail_search
 from .models import Classification, NormalizedMessage
 
 # Version 39 was used by a later-reverted release; do not reuse it.
-SCHEMA_VERSION = 83
+SCHEMA_VERSION = 84
 SHARED_SCHEMA_MIN_VERSION = 50
 
 #: ``INSERT ... RETURNING`` needs SQLite 3.35 (2021). Python 3.11 bundles far
@@ -118,6 +118,22 @@ CREATE TABLE IF NOT EXISTS pilot_profiles (
     fields TEXT NOT NULL, resume TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pilot_defaults (id INTEGER PRIMARY KEY, revision TEXT NOT NULL, answers TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pilot_distribution (
+ account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+ generation TEXT NOT NULL, email TEXT NOT NULL, version TEXT NOT NULL, settings TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pilot_deliveries (
+ account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, operation TEXT NOT NULL,
+ fingerprint TEXT NOT NULL, actor TEXT NOT NULL, source TEXT NOT NULL, category TEXT NOT NULL,
+ work_date TEXT NOT NULL, status TEXT NOT NULL, tab_id INTEGER, bidder_id INTEGER,
+ row_id TEXT UNIQUE, link_key TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(account_id,operation)
+);
+CREATE INDEX IF NOT EXISTS pilot_distribution_counts ON pilot_deliveries(account_id,work_date,category,tab_id);
+CREATE TABLE IF NOT EXISTS pilot_queue_imports (
+ account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, link_key TEXT NOT NULL,
+ operation TEXT NOT NULL, actor TEXT NOT NULL, tab_id INTEGER NOT NULL, row_id TEXT NOT NULL,
+ created_at INTEGER NOT NULL, PRIMARY KEY(account_id,link_key)
+);
 CREATE TABLE IF NOT EXISTS pilot_waits (
     attempt TEXT PRIMARY KEY, operator TEXT NOT NULL, account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
     revision TEXT NOT NULL, employer TEXT NOT NULL, started INTEGER NOT NULL
