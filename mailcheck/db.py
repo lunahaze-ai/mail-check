@@ -15,7 +15,7 @@ from . import config, mail_search
 from .models import Classification, NormalizedMessage
 
 # Version 39 was used by a later-reverted release; do not reuse it.
-SCHEMA_VERSION = 82
+SCHEMA_VERSION = 83
 SHARED_SCHEMA_MIN_VERSION = 50
 
 #: ``INSERT ... RETURNING`` needs SQLite 3.35 (2021). Python 3.11 bundles far
@@ -121,6 +121,10 @@ CREATE TABLE IF NOT EXISTS pilot_defaults (id INTEGER PRIMARY KEY, revision TEXT
 CREATE TABLE IF NOT EXISTS pilot_waits (
     attempt TEXT PRIMARY KEY, operator TEXT NOT NULL, account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
     revision TEXT NOT NULL, employer TEXT NOT NULL, started INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pilot_wait_context (
+    attempt TEXT PRIMARY KEY REFERENCES pilot_waits(attempt) ON DELETE CASCADE,
+    title TEXT NOT NULL, provider TEXT NOT NULL, posting TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS messages (
     id          INTEGER PRIMARY KEY,

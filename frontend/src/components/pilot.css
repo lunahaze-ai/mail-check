@@ -38,3 +38,4 @@
   #pilot .pilot-pair,#pilot .pilot-answer {grid-template-columns:minmax(0,1fr);gap:8px}
   #pilot .pilot-save button {width:100%}
 }
+.pilot-panel .pilot-verification { display:grid; gap:6px; padding:14px; margin-block:10px; border:1px solid currentColor; border-radius:12px; overflow-wrap:anywhere }

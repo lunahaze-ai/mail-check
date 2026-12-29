@@ -2,6 +2,18 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.1.1 — 2026-12-28
+
+Prevent stale verification links
+
+- Recheck the original posting and applicant before offering verification mail and prevent out-of-order inbox updates.
+
+## 5.1.0 — 2026-12-28
+
+Application verification matching
+
+- Bid Pilot checks mailbox, employer, role or posting ID, sender domain and timing before linking a verification email for manual review.
+
 ## 5.0.0 — 2026-12-28
 
 One Bid Pilot workspace

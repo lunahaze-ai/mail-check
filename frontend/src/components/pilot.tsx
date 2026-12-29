@@ -17,7 +17,7 @@ async function readPdf(file?:File){
     reader.readAsDataURL(file)
   })
 }
-type Wait = {email:string, employer:string, ready:boolean}
+type Wait = {attempt:string,email:string,employer:string,title:string,ready:boolean,status:string,messageId:number|null}
 const labels:Values = {authorized:"Authorized to work in the US", unrestricted:"All US employers, full time", sponsor:"Needs visa sponsorship", languages:"Spoken languages", english:"English proficiency", salary:"Annual salary range (USD)", notice:"Notice period", remote:"Remote", hybrid:"Hybrid", onsite:"On site", relocation:"Relocation"}
 const contacts:Values = {name:"Full name", phone:"Phone", address:"Mailing address", linkedin:"LinkedIn", github:"GitHub", website:"Website", portfolio:"Portfolio"}
 
@@ -74,15 +74,17 @@ export default function Pilot(){
   useEffect(()=>{
     load().catch(()=>say("Unable to load profiles. Reload Settings."))
     let active = true
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
     async function poll(){
       try {
-        const result = await request<Wait[]>("/api/pilot/waits")
+        const result = await request<Wait[]>("/api/pilot/waits",{signal:controller.signal,cache:"no-store"})
         if(active){setWaits(result); setOffline(false)}
       } catch { if(active){setOffline(true); setWaits([])} }
+      if(active) timer = setTimeout(poll,5000)
     }
     poll()
-    const timer = setInterval(poll,15000)
-    return ()=>{active=false;clearInterval(timer)}
+    return ()=>{active=false;controller.abort();clearTimeout(timer)}
   },[])
   const configured = index?.accounts.filter(a=>a.revision).length ?? 0
   function contact(k:string){
@@ -110,7 +112,13 @@ export default function Pilot(){
     </div>}
     {!index && !status && <p role="status">Loading your workspace…</p>}
     {offline && <p role="alert">Inbox alerts unavailable. Check your mail manually.</p>}
-    <div aria-live="polite">{waits.map((w,i)=><p key={i}><strong>{w.employer || "Application"} · {w.email}</strong> — {w.ready?"Possible verification email found":"Check inbox for verification"}. Review the sender and enter the code in the employer tab.</p>)}</div>
+    <div aria-live="polite">{waits.map(w=><article className="pilot-verification" key={w.attempt}>
+      <strong>{w.employer} · {w.title || "Application"}</strong>
+      <div>{w.email}</div>
+      {w.ready && w.messageId ? <a target="_blank" rel="noopener noreferrer" href={`/api/pilot/waits/${w.attempt}/message/${w.messageId}`}>Open matching email ↗</a>
+        : <span>{w.status==="review"?"Match uncertain. Check the inbox manually.":"Waiting for verification email…"}</span>}
+      <small>Check the sender and enter the code in the employer tab.</small>
+    </article>)}</div>
     {index && <>
     {!index.accounts.length && <p>Connect an applicant mailbox to add a profile.</p>}
     {person && <aside aria-live="polite">

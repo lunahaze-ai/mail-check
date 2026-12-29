@@ -4,7 +4,7 @@ import json
 import re
 import time
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
@@ -88,20 +88,100 @@ def account(c, aid):
     return row
 
 
-def match(c, aid, employer, started):
-    if len(employer.strip()) < 3:
-        return None
-    matches = []
-    for mid, subject, body in c.execute("""SELECT id,subject,substr(body_text,1,6000) FROM messages
-        WHERE account_id=? AND unixepoch(date_utc) BETWEEN ? AND ? AND unixepoch(fetched_at)>=?
-        ORDER BY date_utc DESC LIMIT 50""", (aid, started-60, int(time.time())+30, started-60)):
-        text = f"{subject or ''} {body or ''}".lower()
-        if (re.search(r"\b"+re.escape(employer.lower())+r"\b", text)
-                and re.search(r"\b(job application|application for|your application|application to)\b", text)
-                and re.search(r"\b(verification|confirmation|security) code\b", text)
-                and not re.search(r"password|sign[ -]?in|log[ -]?in|two.factor|account access|reset", text)):
-            matches.append(mid)
-    return matches[0] if len(matches) == 1 else None
+def words(text):
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+MAIL_DOMAINS = {"greenhouse": ("greenhouse.io", "greenhouse-mail.io"),
+                "lever": ("lever.co",), "ashby": ("ashbyhq.com",)}
+BOARD_HOSTS = {"greenhouse": {"boards.greenhouse.io","job-boards.greenhouse.io"},
+               "lever": {"jobs.lever.co","jobs.eu.lever.co"}, "ashby": {"jobs.ashbyhq.com"}}
+
+
+def posting_ids(provider, raw):
+    """Only accept job IDs from the provider's own board URLs."""
+    ids = set()
+    for value in re.findall(r'https://[^\s<>"\']+', raw):
+        try:
+            url = urlsplit(value.rstrip(".,;)").replace("&amp;", "&"))
+        except ValueError:
+            return {None}
+        if url.netloc not in BOARD_HOSTS[provider]:
+            continue
+        if provider == "greenhouse":
+            match = re.fullmatch(r"/[\w-]+/jobs/(\d+)/?", url.path)
+            if url.path.rstrip("/") == "/embed/job_app":
+                tokens = parse_qs(url.query).get("token", [])
+                ids.add(tokens[0] if len(tokens)==1 and tokens[0].isdigit() else None)
+        else:
+            match = re.fullmatch(r"/[\w.-]+/([a-f0-9-]{36})(?:/apply|/application)?/?", url.path)
+        if match:
+            ids.add(match[1])
+    return ids
+
+
+def verification_rows(c, actor):
+    # Include closed and other operators' attempts in collision checks. Never
+    # reassign their mail to a second application when a tab finishes first.
+    now = int(time.time())
+    rows = c.execute("""SELECT w.*,a.email,p.revision AS current_revision,x.title,x.provider,x.posting,x.closed
+        FROM pilot_waits w JOIN pilot_wait_context x USING(attempt)
+        JOIN pilot_profiles p ON w.account_id=p.account_id
+        JOIN accounts a ON a.id=p.account_id AND a.email=p.email AND a.created_at=p.generation
+        WHERE a.enabled=1 AND w.started>?""", (now-1200,)).fetchall()
+    hits = {w["attempt"]: [] for w in rows}
+    possible = set()
+    for aid in {w["account_id"] for w in rows if w["operator"] == actor and not w["closed"] and w["started"] > now-600}:
+        group = [w for w in rows if w["account_id"] == aid]
+        mail = c.execute("""SELECT id,from_addr,subject,substr(body_text,1,12000),unixepoch(date_utc)
+            FROM messages WHERE account_id=? AND date_utc >= date(?, 'unixepoch') AND unixepoch(date_utc) BETWEEN ? AND ?
+            AND unixepoch(fetched_at)>=? ORDER BY date_utc DESC LIMIT 101""",
+            (aid, now-660, now-660, now+30, now-660)).fetchall()
+        if len(mail) > 100:
+            possible.update(w["attempt"] for w in group)
+            continue
+        for mid, sender, subject, body, sent in mail:
+            raw = f"{subject or ''} {body or ''}".casefold()
+            text = " " + words(re.sub(r"https?://\S+", " ",raw)) + " "
+            if (not re.search(r"\b(?:verification|confirmation|security|one time) code\b", text)
+                    or not re.search(r"\b(?:application|applying|applied)\b", text)
+                    or re.search(r"\b(?:password|sign in|log in|login|two factor|account access|reset)\b", text)):
+                continue
+            candidates = []
+            for w in group:
+                if not w["started"]-60 <= sent <= w["started"]+600:
+                    continue
+                company = words(w["employer"])
+                if not company or f" {company} " not in text:
+                    continue
+                possible.add(w["attempt"])
+                address = (sender or "").strip().casefold()
+                if not re.fullmatch(r"[^@\s<>]+@[a-z0-9.-]+", address):
+                    continue
+                domain = address.split("@")[1]
+                allowed = MAIL_DOMAINS.get(w["provider"], ())
+                if not any(domain == d or domain.endswith("."+d) for d in allowed):
+                    continue
+                ids = posting_ids(w["provider"], raw)
+                role = words(w["title"])
+                if ids:
+                    if ids != {w["posting"].casefold()}:
+                        continue
+                elif (len(role) < 3 or f" {role} " not in text
+                      or re.search(r"\b(?:senior|junior|lead|staff|principal|sr|jr) "+re.escape(role)+r"\b", text)
+                      or re.search(r"\b"+re.escape(role)+r" (?:i{1,3}|iv|[1-9])\b", text)):
+                    continue
+                candidates.append(w["attempt"])
+            for attempt in candidates:
+                hits[attempt].append(mid if len(candidates)==1 else None)
+    for w in rows:
+        key = w["attempt"]
+        if w["revision"] != w["current_revision"] or w["operator"] != actor or w["closed"] or w["started"] <= now-600:
+            continue
+        mid = hits[key][0] if len(hits[key])==1 else None
+        yield dict(attempt=key, email=w["email"], employer=w["employer"], title=w["title"],
+                   ready=bool(mid), status="ready" if mid else "review" if key in possible else "waiting",
+                   messageId=mid, account=w["account_id"])
 
 
 def install(app):
@@ -213,28 +293,45 @@ def install(app):
         check(isinstance(key, str) and re.fullmatch("[a-f0-9-]{36}", key))
         now = int(time.time())
         with db.session() as c:
-            c.execute("DELETE FROM pilot_waits WHERE started<?", (now-600,))
+            c.execute("DELETE FROM pilot_waits WHERE started<?", (now-1200,))
             if body.get("done") is True:
-                c.execute("DELETE FROM pilot_waits WHERE attempt=? AND operator=?", (key, actor))
+                c.execute("""UPDATE pilot_wait_context SET closed=1 WHERE attempt IN
+                    (SELECT attempt FROM pilot_waits WHERE attempt=? AND operator=?)""", (key, actor))
             else:
                 aid, employer = body.get("account"), body.get("employer")
-                check(type(aid) is int and isinstance(employer, str) and len(employer) <= 120 and "://" not in employer)
+                title, provider, posting = (body.get(k,"") for k in ("title","provider","posting"))
+                check(type(aid) is int and isinstance(employer,str) and 1 <= len(employer) <= 120)
+                check(isinstance(title,str) and len(title)<=200 and provider in ("","greenhouse","lever","ashby"))
+                check(isinstance(posting,str) and re.fullmatch(r"[a-zA-Z0-9_-]{0,100}",posting))
+                check(not re.search(r"://|[\x00-\x1f]",employer+title))
                 rev = account(c, aid)[2]
                 check(rev and rev == body.get("revision"))
-                c.execute("INSERT OR IGNORE INTO pilot_waits VALUES(?,?,?,?,?,?)", (key, actor, aid, rev, employer, now))
+                existing = c.execute("""SELECT operator,account_id,revision,employer,title,provider,posting
+                    FROM pilot_waits LEFT JOIN pilot_wait_context USING(attempt) WHERE attempt=?""",(key,)).fetchone()
+                if existing:
+                    check(tuple(existing)==(actor,aid,rev,employer,title,provider,posting))
+                else:
+                    c.execute("INSERT INTO pilot_waits VALUES(?,?,?,?,?,?)", (key, actor, aid, rev, employer, now))
+                    c.execute("INSERT INTO pilot_wait_context VALUES(?,?,?,?,0)",(key,title,provider,posting))
         return {"ok": True}
 
     @router.get("/waits")
     def waits(actor=Depends(admin)):
         with db.session() as c:
-            rows = c.execute("""SELECT w.account_id,w.employer,w.started,w.operator,a.email FROM pilot_waits w
-                JOIN pilot_profiles p ON w.account_id=p.account_id AND w.revision=p.revision
-                JOIN accounts a ON a.id=p.account_id AND a.email=p.email AND a.created_at=p.generation
-                WHERE a.enabled=1 AND w.started>?""", (int(time.time())-600,)).fetchall()
-            items = [dict(email=email, employer=company, message=match(c, aid, company, start), actor=owner)
-                     for aid, company, start, owner, email in rows]
-            ids = [item["message"] for item in items]
-            return [dict(email=i["email"], employer=i["employer"], ready=bool(i["message"] and ids.count(i["message"]) == 1))
-                    for i in items if i["actor"] == actor]
+            c.execute("BEGIN")
+            return list(verification_rows(c,actor))
+
+    @router.get("/waits/{attempt}/message/{mid}")
+    def read_mail(attempt: str, mid: int, actor=Depends(admin)):
+        with db.session() as c:
+            c.execute("BEGIN")
+            for row in verification_rows(c,actor):
+                if row["attempt"] == attempt and row["messageId"] == mid:
+                    sender, subject, body = c.execute("""SELECT from_addr,subject,body_text FROM messages
+                        WHERE account_id=? AND id=?""",(row["account"],mid)).fetchone()
+                    return Response(f"{row['email']} · {row['employer']} · {row['title']}\n{sender}\n{subject or ''}\n\n{body or ''}",
+                        media_type="text/plain",headers={"Cache-Control":"private, no-store",
+                        "X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"})
+        raise HTTPException(404,"Verification mail unavailable or ambiguous")
 
     app.include_router(router)

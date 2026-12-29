@@ -48,15 +48,22 @@ def test_admin_sync(tmp_path, monkeypatch):
     assert client.get(url+"/1").json()["overrides"] == {}
     rev = client.get(url+"/1").json()["revision"]
     waits = "/api/pilot/waits"
-    pending = dict(account=1, revision=rev, employer="Example", attempt=str(uuid.uuid4()))
+    pending = dict(account=1, revision=rev, employer="Example", title="Engineer", provider="greenhouse", posting="123", attempt=str(uuid.uuid4()))
     assert client.post(waits, json=pending).is_success
     with db.session() as c:
         for i, text in enumerate(["Example job application sign in verification code", "Example job application verification code"]):
-            c.execute("""INSERT INTO messages(account_id,message_id,date_utc,fetched_at,subject)
-                         VALUES(1,?,datetime('now'),datetime('now'),?)""", (str(i),text))
-    assert client.get(waits).json()[0]["ready"]
+            c.execute("""INSERT INTO messages(account_id,message_id,date_utc,fetched_at,subject,from_addr)
+                         VALUES(1,?,datetime('now'),datetime('now'),?,'alerts@greenhouse.io')""", (str(i),text+" Engineer"))
+    found = client.get(waits).json()[0]
+    assert found["ready"]
+    link = f"{waits}/{pending['attempt']}/message/{found['messageId']}"
+    assert client.get(link).text.endswith("Engineer\n\n")
+    assert client.get(link,headers={"x-offerpath-operator":"admin:2"}).status_code == 404
     assert client.post(waits,json={**pending,"attempt":str(uuid.uuid4())}).is_success
     assert not any(row["ready"] for row in client.get(waits).json())
+    assert client.get(link).status_code == 404
+    assert client.post(waits,json={"attempt":pending["attempt"],"done":True}).is_success
+    assert not client.get(waits).json()[0]["ready"]
     with db.session() as c:
         c.execute("UPDATE accounts SET enabled=0")
     assert client.get(url+"/1").status_code == 404

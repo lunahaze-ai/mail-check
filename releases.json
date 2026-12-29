@@ -1,5 +1,21 @@
 [
   {
+    "version": "5.1.1",
+    "date": "2026-12-28",
+    "title": "Prevent stale verification links",
+    "changes": [
+      "Recheck the original posting and applicant before offering verification mail and prevent out-of-order inbox updates."
+    ]
+  },
+  {
+    "version": "5.1.0",
+    "date": "2026-12-28",
+    "title": "Application verification matching",
+    "changes": [
+      "Bid Pilot checks mailbox, employer, role or posting ID, sender domain and timing before linking a verification email for manual review."
+    ]
+  },
+  {
     "version": "5.0.0",
     "date": "2026-12-28",
     "title": "One Bid Pilot workspace",
