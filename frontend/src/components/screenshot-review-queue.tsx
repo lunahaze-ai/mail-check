@@ -121,10 +121,10 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
         {ai && <div className="review-ai">
           <label><input type="checkbox" checked={ai.enabled} disabled={savingAI || !ai.available}
             onChange={() => void toggleAI()} /> Auto-approve with AI</label>
-          <small aria-live="polite">{!ai.available ? "Set up a vision model in Settings."
+          <small aria-live="polite">{!ai.available ? "Set up a model in Settings."
             : ai.paused ? "Model unavailable. Retrying in 5 minutes."
-            : ai.enabled ? `${ai.model} · Uncertain cases stay here.`
-            : `Send pending and new screenshots for all bidders to ${ai.model}. Only successful submissions are approved.`}</small>
+            : ai.enabled ? `${ai.model} · Filled applications and final reviews count as proof of work.`
+            : `Send pending and new screenshots for all bidders to ${ai.model}. Approves filled applications, final reviews and submission confirmations. Unclear cases stay here.`}</small>
         </div>}
       </header>
       <aside className="review-queue-side">

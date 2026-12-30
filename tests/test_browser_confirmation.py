@@ -38,7 +38,7 @@ def chromium_webp():
 @pytest.mark.parametrize(("email_first", "completed_by_platform", "screenshot_only", "via_dialog", "ai_case"), [
     (True, False, False, False, ""), (False, False, False, False, ""), (False, True, False, True, ""),
     (False, False, True, False, ""), (False, False, True, True, ""),
-    *((case not in ("generic","unfinished"), False, False, False, case) for case in ("approve","offline","human","stop","generic","unfinished","upload")),
+    *((case not in ("generic","unfinished"), False, False, False, case) for case in ("approve","prepared","offline","human","stop","generic","unfinished","upload")),
 ])
 def test_one_admin_action_checks_and_approves_screenshot(
     records, tmp_path, monkeypatch, ai_case, email_first, completed_by_platform, screenshot_only, via_dialog,
@@ -138,15 +138,25 @@ def test_one_admin_action_checks_and_approves_screenshot(
             if ai_case == "human":
                 with db.session() as other, db.atomic_write(other):
                     other.execute("UPDATE browser_evidence SET decision='rejected' WHERE id=?", (waiting["id"],))
+            if ai_case == "prepared":
+                return {"result":"prepared"}
             return {"result":"unfinished" if ai_case == "unfinished" else "submitted"}
         monkeypatch.setattr(ai,"inspect", inspect)
         assert client.post(api, headers=admin).status_code == 200
         assert len(calls) == 1
         record = application_confirmation.review_record(conn,tab,waiting["id"])
-        assert record["decision"] == {"approve":"accepted","generic":"accepted","human":"rejected"}.get(ai_case,"pending")
-        assert bool(application_confirmation.row_checked(conn,tab,row)) == (ai_case in ("approve","generic"))
+        assert record["decision"] == {"approve":"accepted","prepared":"accepted","generic":"accepted","human":"rejected"}.get(ai_case,"pending")
+        assert bool(application_confirmation.row_checked(conn,tab,row)) == (ai_case in ("approve","generic","prepared"))
+        if ai_case == "prepared":
+            assert record["reviewer"].startswith("ai:vision:prepared:")
         if ai_case == "unfinished":
             assert client.get(reviews_path,headers=admin).json()["items"][0]["ai"] == "unfinished"
+            assert not ai.process_one()
+            with db.session() as other, db.atomic_write(other):
+                other.execute("UPDATE screenshot_ai_reviews SET token='legacy', state='uncertain' WHERE evidence_id=?", (waiting["id"],))
+            assert ai.process_one()
+            assert not ai.process_one()
+            assert len(calls) == 2
         if ai_case in ("approve","generic"):
             assert record["reviewer"].startswith("ai:vision:")
         if ai_case == "stop":

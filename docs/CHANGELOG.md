@@ -2,6 +2,18 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.10 — 2026-12-30
+
+Recognize completed application work
+
+- Screenshot review accepts filled applications and final review pages as proof of work. Local text recognition helps identify confirmations when the selected model cannot read images.
+
+## 5.5.9 — 2026-12-30
+
+Refined OfferPath lettering
+
+- Updated the OfferPath wordmark on startup, sign-in, navigation and the bidder panel for clearer lettering at small sizes.
+
 ## 5.5.8 — 2026-12-29
 
 Custom OfferPath wordmark

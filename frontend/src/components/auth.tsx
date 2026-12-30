@@ -131,7 +131,7 @@ export function AuthGate({children}:{children:ReactNode}) {
   if(signedInRole)return <AuthContext.Provider value={{role:signedInRole,session:data,signOut}}><PageStateProvider key={pageScope} scope={pageScope}>{children}</PageStateProvider></AuthContext.Provider>
   return <SignInViewport>
       <header className="login-brand-header">
-        <div className="sign-in-brand"><span className="login-logo" aria-hidden="true" /><img className="sign-in-wordmark" src="/assets/offerpath-wordmark-v1.svg" width="108" height="20" alt="OfferPath" /></div>
+        <div className="sign-in-brand"><span className="login-logo" aria-hidden="true" /><img className="sign-in-wordmark" src="/assets/offerpath-wordmark-v2.svg" width="108" height="20" alt="OfferPath" /></div>
       </header>
       <section className="login-form-panel" aria-labelledby="login-title">
         <h1 id="login-title">{data?.must_change_password ? "Choose your password" : <>Sign in<span className="sr-only"> to OfferPath</span></>}</h1>

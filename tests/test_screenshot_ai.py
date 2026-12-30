@@ -32,3 +32,19 @@ def test_model_protocol(monkeypatch):
     real = ai.LLMClient
     monkeypatch.setattr(ai,"LLMClient",lambda **kw: real(**kw,transport=httpx.MockTransport(handle)))
     assert ai.inspect(("http://localhost:11434","vision"), b"abc") == RESULT
+
+
+@pytest.mark.parametrize("text,stage", [
+    ("Application Submitted!", "submitted"),
+    ("Review\nMy Information\nLegal Name\nSam Lee\nPreferred Name\nSam\nSubmit", "prepared"),
+    ("First Name\nSam\nLast Name\nLee\nPhone\n5551234567\nEmail Address\nx@example.org\nAddress\nDallas TX 75201\n75201\nResume", "prepared"),
+    ("Review\nSubmit\nSecurity code", "unfinished"),
+    ("Validation error\nApplication Submitted!", "unfinished"),
+])
+def test_local_ocr_stages(monkeypatch, text, stage):
+    monkeypatch.setattr(ai, "read_text", lambda _: text)
+    assert ai.inspect(("http://localhost:11434","gpt-oss-20b"), b"abc") == {"result":stage}
+
+
+def test_blank_application():
+    assert ai.text_stage("First Name\nLast Name\nPhone\nAddress\nResume\nSubmit") is None
