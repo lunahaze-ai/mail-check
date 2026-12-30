@@ -1,0 +1,3 @@
+d128442543f4aae38365315f875bd76fbfa71f24eab01c28d258cc56292ad6df  OfferPath-Setup-1.7.2.exe
+04226062c2b2eb69b16891e550a49611fbd91e0198ad3a7f90c8746ba6f50d00  OfferPath-Setup-1.7.2.exe.blockmap
+7a70fec76d04d40301dde2f5d5a3ab0f19a0ab5abc78a8bae510ac0db94c5b02  latest.yml
