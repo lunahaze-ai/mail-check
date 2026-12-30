@@ -6,7 +6,7 @@ import {
   BarChart3, BriefcaseBusiness, CalendarDays, Inbox, Link2, Lock, Mails, PanelLeftClose,
   PanelLeftOpen, Settings, ShieldCheck, Users, UsersRound, Workflow, X, type LucideIcon,
 } from "lucide-react"
-import { OfferPathMark } from "./offerpath-mark"
+import { OfferPathMark, OfferPathWordmark } from "./offerpath-mark"
 import ReleaseHistory from "./release-history"
 
 type Destination = { to: string; label: string; icon: LucideIcon; access?: "admin" | "bidder" | "owner" | "job-links" }
@@ -111,7 +111,7 @@ export default function WorkspaceSidebar({
     data-navigation-mode={drawer ? "drawer" : rail ? "rail" : "expanded"}
     inert={drawer && !open} role={open ? "dialog" : undefined} aria-modal={open ? true : undefined} aria-label={open ? "Navigation" : undefined}>
     {drawer && <div className="sidebar-drawer-header">
-      <div className="sidebar-drawer-brand"><OfferPathMark size={25} /><span>Offer<span>Path</span></span></div>
+      <div className="sidebar-drawer-brand"><OfferPathMark size={25} /><OfferPathWordmark /></div>
       <button type="button" className="sidebar-control" aria-label="Close navigation" onClick={onClose}><X size={18} aria-hidden="true" /></button>
     </div>}
     <nav className="side-nav" aria-label="Main navigation" onScroll={hideTip}>

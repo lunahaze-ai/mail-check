@@ -1,13 +1,17 @@
 ﻿.sign-in-page.offerpath-login {
-  --login-bg: var(--background);
-  --login-action: var(--primary);
-  --login-action-text: var(--primary-foreground);
-  --login-border: var(--input);
-  --login-muted: var(--muted-foreground);
-  --login-field: var(--ui-field, var(--card));
-  --login-control-height: 46px;
+  color-scheme:dark;
+  --foreground:#f4f7ff;
+  --ring:#a5bdff;
+  --border:#42516a;
+  --surface:#27334c;
+  --login-action:#aec5ff;
+  --login-action-text:#0d1b3a;
+  --login-border:#465675;
+  --login-muted:#aab9d5;
+  --login-field:#0e172d;
+  --login-control-height: 44px;
   --login-transition: 150ms ease-out;
-  --login-brand-block: 60px; /* logo row (32px) plus the gap under it (28px) */
+  isolation:isolate;
   position: fixed;
   inset: 0 auto auto 0;
   width: 100%;
@@ -17,58 +21,55 @@
   overscroll-behavior: contain;
   padding: 0 24px;
   display: block;
-  background: var(--login-bg);
+  background:
+    radial-gradient(ellipse at 50% 44%,#6686ff15,transparent 49%),
+    radial-gradient(ellipse at 0 80%,#365ddd24,transparent 45%),
+    radial-gradient(ellipse at 100% 95%,#674ed82b,transparent 47%),#0b1020;
   color: var(--foreground);
   font-family: "Geist Variable", "Geist", sans-serif;
 }
-.offerpath-login .login-layout {
-  width: min(100%, 368px);
-  min-height: 100%;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  padding-block: 24px;
+.offerpath-login::before {
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:url("/assets/startup-lines-v2.svg") center bottom / 100% 48% no-repeat;
 }
-/* The fields, not the logo above them, sit on the viewport's vertical centre: the logo row hangs
-   above the form, so the space above the form is the free height plus that row, and the space
-   below it (which holds the footer) is given the row's height as extra base size to match. */
-.offerpath-login .login-layout::before { content: ""; flex: 1 1 24px; }
-.offerpath-login .login-layout:has(> .login-pending)::before { content: none; }
-.offerpath-login .login-brand-header { margin-bottom: 28px; }
+.offerpath-login .login-layout {
+  width:min(100%,376px); min-height:100%; margin-inline:auto; padding-block:24px;
+  display:flex; flex-direction:column; justify-content:safe center;
+}
+.offerpath-login .login-brand-header { margin:0 0 24px }
+.offerpath-login .login-form-panel {
+  background:linear-gradient(140deg,#19233cf7,#111a30fa); border:1px solid #b2c8ff30;
+  border-radius:18px; padding:26px 28px 20px; box-shadow:0 24px 70px #02061645,inset 0 1px #ffffff08;
+}
+.offerpath-login .login-form-panel form { margin:0 }
 .offerpath-login .sign-in-brand {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 .offerpath-login .sign-in-brand::before { content: none; }
 .offerpath-login .login-logo {
-  inline-size: 32px;
-  block-size: 32px;
+  inline-size: 28px;
+  block-size: 28px;
   flex: none;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 65%, var(--foreground)), var(--primary) 75%);
+  background:linear-gradient(160deg,#e1ecff,#8daaff);
   mask: url("../assets/offerpath-sign-in.svg") center / contain no-repeat;
 }
-.offerpath-login .sign-in-wordmark {
-  color: var(--foreground);
-  font-size: 28px;
-  font-weight: 550;
-  line-height: 1;
-  letter-spacing: -.045em;
-}
+.offerpath-login .sign-in-wordmark { display:block; width:108px; height:auto }
 .offerpath-login .login-form-panel h1:not(.sr-only) {
-  margin: 0 0 12px;
-  text-align: center;
+  margin: 0 0 20px;
+  text-align: left;
   color: var(--foreground);
-  font-size: 25px;
+  font-size: 22px;
   line-height: 1.18;
   letter-spacing: -.04em;
   font-weight: 620;
 }
 .offerpath-login .login-subtitle {
   margin: 0 0 20px;
-  text-align: center;
+  text-align: left;
   color: var(--login-muted);
 }
 .offerpath-login form { display: grid; gap: 16px; }
@@ -108,7 +109,7 @@
   box-shadow: none;
   outline: none;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
 }
 .offerpath-login .login-input-wrap select { padding-inline-end: 40px; }
@@ -143,7 +144,7 @@
   color: var(--login-action-text);
   border: 1px solid transparent;
   box-shadow: none;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
   transition: background-color var(--login-transition), color var(--login-transition),
     border-color var(--login-transition), filter 100ms ease-out;
@@ -158,12 +159,12 @@
 .sign-in-page.offerpath-login .login-submit[aria-busy="true"] { cursor: progress; }
 .offerpath-login .login-submit:hover:not(:disabled) { filter: brightness(1.08); }
 .offerpath-login .login-submit:active:not(:disabled) { filter: brightness(.92); }
-.offerpath-login .login-help-panel { margin-top: 16px; color: var(--login-muted); }
+.offerpath-login .login-help-panel { margin-top: 12px; color: var(--login-muted); }
 .offerpath-login .login-help-panel summary {
   width: fit-content;
   margin-inline: auto;
-  list-style: none;
-  font-size: 14px;
+  list-style: none; display:flex; align-items:center; gap:5px; min-height:32px;
+  font-size: 13px;
   cursor: pointer;
   transition: color var(--login-transition);
 }
@@ -171,24 +172,29 @@
 .offerpath-login .login-help-panel summary:hover { color: var(--foreground); }
 .offerpath-login .login-help-content { display: grid; gap: 12px; margin-top: 16px; }
 .offerpath-login .login-help-content p { color: var(--login-muted); font-size: 14px; }
-.offerpath-login .login-footer {
-  display: flex;
-  justify-content: center;
-  box-sizing: border-box;
-  align-items: flex-end;
-  flex: 1 1 calc(24px + var(--login-brand-block)); /* spacer base plus the logo row, so the form is centred */
-  gap: 10px;
-  padding-top: 24px;
-  color: var(--login-muted);
-  font-size: 13px;
-}
+.offerpath-login .login-help-panel[open] summary svg { transform:rotate(180deg) }
+.offerpath-login .login-help-content p { margin:0; line-height:1.55 }
+.offerpath-login .login-form-panel .inline-error { color:#ffc5c9; border:1px solid #f6919840; background:#391e32; padding:12px; border-radius:10px; overflow-wrap:anywhere }
+.offerpath-login .login-form-panel .login-submit { display:flex; align-items:center; justify-content:center; gap:8px }
+.offerpath-login .login-form-panel > button { color:var(--login-muted); margin-top:14px; width:100% }
 .offerpath-login .login-pending { display: grid; flex: 1; place-items: center; text-align: center; }
 .offerpath-login .inline-error { margin-bottom: 16px; }
 .offerpath-login .inline-error button { text-decoration: underline; }
-@media (max-width: 560px), (max-height: 760px) {
+@media (max-width: 560px), (max-height: 580px) {
   .offerpath-login .login-layout { padding-block: 16px; }
-  .sign-in-page.offerpath-login { --login-brand-block: 54px; }
-  .offerpath-login .login-brand-header { margin-bottom: 22px; }
+  .sign-in-page.offerpath-login { padding-inline:16px }
+  .offerpath-login .login-form-panel { padding:24px clamp(18px,5vw,30px) 18px; border-radius:18px }
+  .offerpath-login::before { background-size:165% 32% }
+  .offerpath-login .login-brand-header { margin-bottom: 18px; }
+}
+@media (pointer:coarse), (max-width:560px) {
+  .offerpath-login .login-input-wrap input { font-size:16px }
+  .offerpath-login .login-help-panel summary { min-height:44px }
+}
+@media (max-height:480px) {
+  .offerpath-login .login-brand-header { margin-bottom:14px }
+  .offerpath-login .login-form-panel { padding-block:16px }
+  .offerpath-login .login-form-panel form { gap:12px }
 }
 @media (forced-colors: active) {
   .offerpath-login .login-logo { forced-color-adjust: none; background: CanvasText; }

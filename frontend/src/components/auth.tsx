@@ -2,7 +2,7 @@ import { PageStateProvider } from "@/lib/page-state"
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import { Eye, EyeOff } from "lucide-react"
+import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle } from "lucide-react"
 import { api, setWorkspaceIdentity, type Session } from "@/lib/api"
 import { appearanceIdentity, setAppearanceIdentity } from "@/lib/appearance"
 import { Button } from "@/components/ui/button"
@@ -131,10 +131,10 @@ export function AuthGate({children}:{children:ReactNode}) {
   if(signedInRole)return <AuthContext.Provider value={{role:signedInRole,session:data,signOut}}><PageStateProvider key={pageScope} scope={pageScope}>{children}</PageStateProvider></AuthContext.Provider>
   return <SignInViewport>
       <header className="login-brand-header">
-        <div className="sign-in-brand"><span className="login-logo" aria-hidden="true" /><span className="sign-in-wordmark">OfferPath</span></div>
+        <div className="sign-in-brand"><span className="login-logo" aria-hidden="true" /><img className="sign-in-wordmark" src="/assets/offerpath-wordmark-v1.svg" width="108" height="20" alt="OfferPath" /></div>
       </header>
       <section className="login-form-panel" aria-labelledby="login-title">
-        <h1 id="login-title" className={data?.must_change_password ? undefined : "sr-only"}>{data?.must_change_password?"Choose your password":"Sign in to OfferPath"}</h1>
+        <h1 id="login-title">{data?.must_change_password ? "Choose your password" : <>Sign in<span className="sr-only"> to OfferPath</span></>}</h1>
         {data?.must_change_password && <p className="login-subtitle">Replace your temporary password before opening your workspace.</p>}
         {session.error && <div role="alert" className="inline-error">Could not reach sign-in. <button type="button" onClick={()=>void session.refetch()}>Try again</button></div>}
         <form onSubmit={event=>void submit(event)}>
@@ -144,16 +144,15 @@ export function AuthGate({children}:{children:ReactNode}) {
           <label className="setting-field"><span>{data?.must_change_password?"New password":"Password"}</span><span className="login-input-wrap"><input aria-label={data?.must_change_password?"New password":"Password"} disabled={busy} name="password" type={showPassword?"text":"password"} autoComplete={data?.must_change_password?"new-password":"current-password"} required minLength={data?.must_change_password?12:1} maxLength={256} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password"/><button className="login-password-toggle" type="button" disabled={busy} aria-label={showPassword?"Hide password":"Show password"} aria-pressed={showPassword} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={20}/>:<Eye size={20}/>}</button></span></label>
           {data?.must_change_password && <label className="setting-field"><span>Confirm password</span><span className="login-input-wrap"><input disabled={busy} type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></span></label>}
           {error && <p role="alert" className="inline-error">{error}</p>}
-          <Button className="login-submit" type="submit" aria-busy={busy} disabled={busy||(!data?.must_change_password&&!accountReady)}>{busy?"Please wait…":data?.must_change_password?"Save password":"Sign in"}</Button>
+          <Button className="login-submit" type="submit" aria-busy={busy} disabled={busy||(!data?.must_change_password&&!accountReady)}>{busy ? <><LoaderCircle size={17} className="spin" aria-hidden="true" />Please wait…</> : <>{data?.must_change_password ? "Save password" : "Sign in"}<ArrowRight size={17} aria-hidden="true" /></>}</Button>
         </form>
         {data?.must_change_password && <Button variant="ghost" disabled={busy} onClick={()=>void signOut()}>Sign out</Button>}
         {!data?.must_change_password && <details className="login-help-panel">
-          <summary>Need help signing in?</summary>
+          <summary>Need help signing in?<ChevronDown size={15} aria-hidden="true" /></summary>
           <div className="login-help-content">
             <p>Use the username and password provided by your administrator. Contact them if you need access or a password reset.</p>
           </div>
         </details>}
       </section>
-      <footer className="login-footer"><span>Privacy</span><span aria-hidden="true">&middot;</span><span>Terms</span></footer>
   </SignInViewport>
 }

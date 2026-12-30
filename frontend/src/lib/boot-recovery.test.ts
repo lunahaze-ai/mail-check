@@ -1,4 +1,4 @@
-import source from "../../public/assets/startup-recovery-v7.js?raw";
+import source from "../../public/assets/startup-recovery-v8.js?raw";
 import { afterEach, expect, it, vi } from "vitest";
 afterEach(() => { document.getElementById('root')?.remove(); document.querySelectorAll('[data-test-style]').forEach(link=>link.remove()); vi.runOnlyPendingTimers(); vi.restoreAllMocks(); vi.useRealTimers(); });
 function boot(url = 'https://example.test/applications?view=all#saved') {
@@ -38,7 +38,7 @@ it('keeps one curtain through intermediate loaders and reveals only the ready pa
   const curtain = document.querySelector('[data-offerpath-startup]')!;
   expect(curtain.parentElement).toBe(document.body);
   expect(root.hasAttribute('inert')).toBe(true);
-  for (const html of ['<div class="login-pending">Sign in</div>', '<div class="loading-state">Workspace</div>', '<nav>Navigation</nav><div class="loading-state">Dashboard</div>']) {
+  for (const html of ['<div class="login-pending">Sign in</div>', '<div class="loading-state" data-offerpath-bootstrap>Workspace</div>', '<nav>Navigation</nav><div class="loading-state">Dashboard</div>']) {
     root.innerHTML = html;
     await Promise.resolve(); vi.advanceTimersByTime(300);
     expect(curtain.isConnected).toBe(true);

@@ -294,6 +294,7 @@ describe("bidder extension current application", () => {
     await screen.findByText("Job sourcing")
     expect(screen.getByText(/next to Chrome’s address bar to connect/)).toBeTruthy()
     expect(container.querySelector(".confirmation-toolbar-guide img")?.getAttribute("src")).toBe(toolbarIcon)
+    expect(container.querySelector(".confirmation-brand img")?.getAttribute("src")).toBe(toolbarIcon)
   })
 
   it("keeps the installed version and connection in one header and follows platform appearance", async () => {

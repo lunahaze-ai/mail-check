@@ -1,0 +1,64 @@
+/* First paint must work before React, app fonts and the main stylesheet arrive. */
+html:has(.offerpath-startup) { background:#0b1020 }
+.offerpath-startup {
+  position:fixed; inset:0; z-index:2147483000; isolation:isolate;
+  display:flex; flex-direction:column; align-items:center; overflow:auto;
+  box-sizing:border-box; padding:24px; text-align:center; color:#f4f7ff;
+  font:14px/1.5 "Segoe UI",system-ui,sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 44%, #6686ff15, transparent 49%),
+    radial-gradient(ellipse at 0 80%, #365ddd24, transparent 45%),
+    radial-gradient(ellipse at 100% 95%, #674ed82b, transparent 47%), #0b1020;
+  transition:opacity 200ms ease;
+}
+.offerpath-startup::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:url("./startup-lines-v2.svg") center bottom / 100% 48% no-repeat;
+}
+.offerpath-startup .startup-content {
+  width:min(100%,360px); margin:auto; padding-bottom:min(6vh,56px);
+}
+.offerpath-startup .startup-emblem {
+  width:88px; height:88px; position:relative; margin:0 auto 18px;
+  display:grid; place-items:center; border-radius:50%;
+  background:radial-gradient(circle,#749bff16,transparent 72%);
+  box-shadow:inset 0 0 0 1px #a4baff26,0 0 72px #7197ff12;
+}
+.offerpath-startup .startup-emblem::after {
+  content:""; position:absolute; inset:-.5px; border-radius:50%;
+  background:conic-gradient(transparent 65%,#809eff 92%,#e4f1ff 99%,transparent 100%);
+  mask:radial-gradient(closest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  animation:startup-turn 2.4s linear infinite;
+}
+.offerpath-startup .startup-brand { display:block; width:clamp(114px,12vw,132px); height:auto; margin:0 auto }
+.offerpath-startup .startup-label { margin:10px 0 0; color:#afbdd8; font-size:14px }
+.offerpath-startup.startup-leaving { opacity:0; pointer-events:none }
+.offerpath-startup.startup-notice strong { font-size:21px; line-height:1.3; letter-spacing:-.025em }
+.offerpath-startup.startup-notice p { color:#becae1; margin:10px auto 20px; max-width:34ch }
+.offerpath-startup.startup-error .startup-emblem::after { display:none }
+.offerpath-startup .startup-retry {
+  display:inline-flex; align-items:center; min-height:44px; padding:0 20px;
+  border-radius:10px; background:#b6caff; color:#111b38; text-decoration:none; font-weight:600;
+}
+.offerpath-startup .startup-retry:hover { background:#d4dfff }
+.offerpath-startup .startup-retry:focus-visible { outline:2px solid white; outline-offset:4px }
+@keyframes startup-turn { to { transform:rotate(1turn) } }
+@media (max-width:640px) {
+  .offerpath-startup::before { background-size:165% 32% }
+  .offerpath-startup .startup-emblem { width:80px; height:80px }
+  .offerpath-startup .startup-emblem svg { width:40px; height:40px }
+}
+@media (max-height:490px) {
+  .offerpath-startup::before { opacity:.26 }
+  .offerpath-startup .startup-content { padding-bottom:0 }
+  .offerpath-startup .startup-emblem { width:74px; height:74px; margin-bottom:12px }
+  .offerpath-startup .startup-emblem svg { width:38px; height:38px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .offerpath-startup { transition:none }
+  .offerpath-startup .startup-emblem::after { animation:none }
+}
+@media (forced-colors:active) {
+  .offerpath-startup .startup-emblem svg { stroke:CanvasText }
+  .offerpath-startup .startup-retry { border:1px solid LinkText }
+}

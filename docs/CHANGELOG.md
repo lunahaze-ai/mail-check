@@ -2,6 +2,30 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.8 — 2026-12-29
+
+Custom OfferPath wordmark
+
+- Original vector lettering keeps the OfferPath name consistent across startup, sign-in and workspace navigation.
+
+## 5.5.7 — 2026-12-29
+
+More compact sign-in and startup
+
+- Smaller branding and tighter panel spacing keep the form comfortable on scaled displays and preserve touch-friendly mobile controls.
+
+## 5.5.6 — 2026-12-29
+
+Refreshed OfferPath sign-in and icons
+
+- Sign-in, the workspace logo and the desktop and browser icons now share a consistent design.
+
+## 5.5.5 — 2026-12-29
+
+A calmer workspace opening
+
+- A single loading screen now carries through the workspace connection, with a clearer retry option for slow or interrupted starts.
+
 ## 5.5.4 — 2026-12-29
 
 Readable server terminal

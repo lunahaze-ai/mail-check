@@ -27,6 +27,19 @@ body { font-family:"Geist Variable", system-ui, sans-serif; color:var(--foregrou
   background:var(--card);
   border-bottom:1px solid var(--border);
 }
+.confirmation-brand { display:inline-flex; align-items:center; gap:5px; flex:none; }
+.confirmation-brand span {
+  width:76px;
+  height:15px;
+  background:linear-gradient(90deg,var(--foreground) 53%,var(--primary) 53%);
+  mask:url("../public/assets/offerpath-wordmark-v1.svg") center / contain no-repeat;
+}
+@media (max-width:379px) {
+  .confirmation-header:has(.confirmation-location) .confirmation-brand span { display:none }
+}
+@media (forced-colors:active) {
+  .confirmation-brand span { forced-color-adjust:none; background:CanvasText }
+}
 .confirmation-version {
   margin-inline-start:auto;
   color:var(--muted-foreground);

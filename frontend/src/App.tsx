@@ -5,7 +5,7 @@ import WorkspaceSidebar, { workspaceNavigationLabel } from "@/components/workspa
 import { useScreenshotReviewCounts } from "@/components/sourcing-review-counts"
 import ChangePassword from "@/components/change-password"
 import { AccountAvatar, useAccountAvatars } from "@/components/account-avatar"
-import { OfferPathMark } from "@/components/offerpath-mark"
+import { OfferPathMark, OfferPathWordmark } from "@/components/offerpath-mark"
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react"
 import { Navigate, NavLink, Route, Routes, UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -339,7 +339,7 @@ function Workspace({ bootstrap }: { bootstrap: Bootstrap }) {
 
   return <div data-offerpath-workspace className={`app-frame ${collapsed ? "sidebar-collapsed" : ""}`}>
     <header className="topbar app-header">
-      <div className="brand-header"><button className="brand-lockup" onClick={() => { const home = admin ? "/" : "/dashboard"; if (location.pathname !== home) navigate(home) }} aria-label="OfferPath home"><span className="header-brand-content"><OfferPathMark size={19} /><span className="brand-word">Offer<span>Path</span></span></span></button></div>
+      <div className="brand-header"><button className="brand-lockup" onClick={() => { const home = admin ? "/" : "/dashboard"; if (location.pathname !== home) navigate(home) }} aria-label="OfferPath home"><span className="header-brand-content"><OfferPathMark size={19} /><OfferPathWordmark /></span></button></div>
       <div className="top-left"><Button variant="ghost" size="icon" className="mobile-menu" ref={mobileNavTrigger} aria-expanded={mobileNav} aria-controls="workspace-navigation" onClick={() => setMobileNav(true)} aria-label="Open navigation"><PanelLeftOpen /></Button><div className="crumb"><span>Workspace</span><ChevronRight size={14} /><strong>{workspaceNavigationLabel(pendingPath ?? location.pathname)}</strong></div>{(admin || !location.pathname.startsWith("/payments")) && <DailyApplicationCount count={bootstrap.counts.applications_today}/>}</div>
       <div className="top-right"><ThemeControl />{role === "bidder" && <MyConnectionChip />}<span className="signed-in-role">{avatarSupported && <AccountAvatar name={(role === "bidder" ? session?.bidder_name : session?.username) || (role === "bidder" ? "Bidder" : "Admin")} src={ownAvatar} size={28} /> }{!admin ? (session?.bidder_name ? `${session.bidder_name} · Bidder` : "Bidder") : session?.is_owner ? "Owner" : "Admin"}</span>{admin && !canManageSettings && <ChangePassword />}<Button variant="ghost" size="sm" onClick={() => void signOut().catch((error) => toast(error instanceof Error ? error.message : "Could not sign out.", "error"))}>Sign out</Button>{admin && location.pathname !== "/admin-management" && location.pathname !== "/job-links" && <JobStatus bootstrap={bootstrap} />}</div>
       {pendingPath && <div className="route-progress" role="progressbar" aria-label="Opening page" />}

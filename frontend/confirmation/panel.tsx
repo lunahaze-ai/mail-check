@@ -423,6 +423,10 @@ export function Panel() {
   return <div className="confirmation-shell">
     <div className="confirmation-top">
       <header className="confirmation-header">
+        <span className="confirmation-brand" role="img" aria-label="OfferPath">
+          <img src={toolbarIcon} width="20" height="20" alt=""/>
+          <span aria-hidden="true" />
+        </span>
         {status.connected && <div className="confirmation-location" data-tone={outsideUS ? "danger" : detectedCountry ? "ok" : "unknown"}
           role="status" aria-label="Connection location">
           <LocationIcon size={14} aria-hidden="true" className={LocationIcon === RefreshCw ? "confirmation-location-spin" : undefined}/>

@@ -1,5 +1,37 @@
 [
   {
+    "version": "5.5.8",
+    "date": "2026-12-29",
+    "title": "Custom OfferPath wordmark",
+    "changes": [
+      "Original vector lettering keeps the OfferPath name consistent across startup, sign-in and workspace navigation."
+    ]
+  },
+  {
+    "version": "5.5.7",
+    "date": "2026-12-29",
+    "title": "More compact sign-in and startup",
+    "changes": [
+      "Smaller branding and tighter panel spacing keep the form comfortable on scaled displays and preserve touch-friendly mobile controls."
+    ]
+  },
+  {
+    "version": "5.5.6",
+    "date": "2026-12-29",
+    "title": "Refreshed OfferPath sign-in and icons",
+    "changes": [
+      "Sign-in, the workspace logo and the desktop and browser icons now share a consistent design."
+    ]
+  },
+  {
+    "version": "5.5.5",
+    "date": "2026-12-29",
+    "title": "A calmer workspace opening",
+    "changes": [
+      "A single loading screen now carries through the workspace connection, with a clearer retry option for slow or interrupted starts."
+    ]
+  },
+  {
     "version": "5.5.4",
     "date": "2026-12-29",
     "title": "Readable server terminal",

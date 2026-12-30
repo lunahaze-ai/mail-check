@@ -44,8 +44,11 @@ class PortableStaticFiles(StaticFiles):
             await send(message)
         try:
             await super().__call__(scope,receive,delayed_send)
-        except FileNotFoundError:
-            if started:raise
+        except (FileNotFoundError, RuntimeError) as exc:
+            # Starlette can wrap a failed FileResponse open in RuntimeError.
+            if started or (isinstance(exc, RuntimeError) and
+                           not isinstance(exc.__context__, FileNotFoundError)):
+                raise
             # A deployment can remove an old hashed asset after lookup but
             # before opening it. Return a complete error, never a truncated 200.
             await PlainTextResponse('Not found',status_code=404,headers={'Cache-Control':'no-store'})(scope,receive,send)

@@ -3,25 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#06151e" />
+    <meta name="theme-color" content="#0b1020" />
     <meta name="description" content="OfferPath — Every application, a step forward. Manage applications, email, interviews and your team." />
     <link rel="icon" type="image/png" href="/src/assets/offerpath-small.png" />
-    <link rel="stylesheet" href="/assets/startup-screen-v1.css" />
+    <link rel="apple-touch-icon" href="/src/assets/offerpath-small.png" />
+    <link rel="stylesheet" href="/assets/startup-screen-v2.css" />
     <title>OfferPath</title>
   </head>
   <body>
     <div id="root">
       <main data-offerpath-startup class="offerpath-startup" role="status" aria-live="polite" aria-label="Opening OfferPath">
         <div class="startup-content">
-          <img class="startup-mark" src="/src/assets/offerpath-small.png" width="72" height="72" alt="" />
-          <strong class="startup-brand">Offer<span>Path</span></strong>
-          <p class="startup-caption">Every application, a step forward.</p>
-          <div class="startup-track" aria-hidden="true"><span></span></div>
+          <div class="startup-emblem" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="44" height="44" fill="none">
+              <defs><linearGradient id="startup-ink" x1="0" y1="0" x2="0.85" y2="1">
+                <stop stop-color="#e0ecff"/><stop offset=".58" stop-color="#a8c2ff"/><stop offset="1" stop-color="#819afa"/>
+              </linearGradient></defs>
+              <path d="M19.5 5.5a14.5 14.5 0 1 0 15 15" fill="none" stroke="url(#startup-ink)" stroke-width="6.4" stroke-linecap="round"/>
+              <path d="M17.4 18.1 27.6 7.9l-3.1-3.1a1.4 1.4 0 0 1 1-2.4h10.4a1.7 1.7 0 0 1 1.7 1.7v10.4a1.4 1.4 0 0 1-2.4 1l-3.1-3.1-10.2 10.2a3.18 3.18 0 0 1-4.5-4.5Z" fill="#f5f9ff"/>
+            </svg>
+          </div>
+          <img class="startup-brand" src="/assets/offerpath-wordmark-v1.svg" width="132" height="25" alt="OfferPath" />
           <p class="startup-label">Preparing your workspace</p>
         </div>
       </main>
     </div>
-    <script src="/assets/startup-recovery-v7.js"></script>
+    <script src="/assets/startup-recovery-v8.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
