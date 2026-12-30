@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.8.2 — 2026-12-30
+
+Automatic bidder To do refresh
+
+- The visible bidder To do list checks for jobs every five seconds and refreshes when you return or reconnect.
+
 ## 5.8.1 — 2026-12-30
 
 Newest jobs first in bidder To do

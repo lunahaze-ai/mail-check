@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.8.2",
+    "date": "2026-12-30",
+    "title": "Automatic bidder To do refresh",
+    "changes": [
+      "The visible bidder To do list checks for jobs every five seconds and refreshes when you return or reconnect."
+    ]
+  },
+  {
     "version": "5.8.1",
     "date": "2026-12-30",
     "title": "Newest jobs first in bidder To do",

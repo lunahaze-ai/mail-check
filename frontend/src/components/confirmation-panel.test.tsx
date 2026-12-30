@@ -74,6 +74,29 @@ describe("bidder extension current application", () => {
     }
   })
 
+  it("picks up new jobs from an empty queue and refreshes on return without a click", async () => {
+    const timers = vi.spyOn(window, "setInterval")
+    let jobs: (typeof job & {row_id:string; title:string})[] = []
+    sendMessage.mockImplementation(({type}) => {
+      if (type === "state") return Promise.resolve({connected:true})
+      if (type === "location") return Promise.resolve({location:{country:"US", vpn:""}})
+      if (type === "todo") return Promise.resolve({tab_id:4, accounts:[], jobs})
+      return Promise.resolve({})
+    })
+    render(<Panel />)
+    await screen.findByText("No jobs to do.")
+    await waitFor(() => expect(timers.mock.calls.some(([,delay]) => delay === 5000)).toBe(true))
+    const tick = timers.mock.calls.filter(([,delay]) => delay === 5000).at(-1)?.[0]
+    if (typeof tick !== "function") throw new Error("Missing To do timer")
+    jobs = [{...job, row_id:String(0), title:"First arrival"}]
+    await act(async () => tick())
+    await screen.findByRole("button", {name:/First arrival/})
+    jobs = [{...job, row_id:"new", title:"Second arrival"}, ...jobs]
+    fireEvent(window, new Event("focus"))
+    await screen.findByRole("button", {name:/Second arrival/})
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({type:"todo", tabId:4}))
+  })
+
   it("reconciles all loaded To do pages when a job completes", async () => {
     const timers = vi.spyOn(window, "setInterval")
     const rows = Array.from({length:60}, (_, i) => ({...job, row_id:String(i), title:`Job listing ${i}`}))
@@ -91,7 +114,7 @@ describe("bidder extension current application", () => {
     const list = screen.getByRole("region", {name:"To do job list"})
     list.scrollTop = 100
     active = rows.filter(row => row.row_id !== "53")
-    const timer = timers.mock.calls.filter(([, delay]) => delay === 15000).at(-1)?.[0]
+    const timer = timers.mock.calls.filter(([, delay]) => delay === 5000).at(-1)?.[0]
     if (typeof timer !== "function") throw new Error("The paginated queue has no refresh timer.")
     await act(async () => timer())
     await waitFor(() => expect(screen.queryByRole("button", {name:/Job listing 53/})).toBeNull())

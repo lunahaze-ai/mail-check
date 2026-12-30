@@ -267,11 +267,21 @@ export function Panel() {
   }, [outsideUS])
   useEffect(() => {
     if (!queueVisible) return
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadQueue(queue.tab_id ?? selected, undefined, queue.jobs.length, true)
-    }, 15000)
-    return () => window.clearInterval(timer)
-  }, [queueVisible, queue.jobs.length, queue.tab_id, selected])
+    const syncJobs = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine || queueBusy) return
+      void loadQueue(selected ?? queue.tab_id, undefined, queue.jobs.length, true)
+    }
+    const timer = window.setInterval(syncJobs, 5000)
+    document.addEventListener("visibilitychange", syncJobs)
+    window.addEventListener("focus", syncJobs)
+    window.addEventListener("online", syncJobs)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", syncJobs)
+      window.removeEventListener("focus", syncJobs)
+      window.removeEventListener("online", syncJobs)
+    }
+  }, [queueVisible, queueBusy, queue.jobs.length, queue.tab_id, selected])
   const openJob = async (job: Job) => {
     if (queueBusy || !queueVisible) return
     queueSequence.current++
