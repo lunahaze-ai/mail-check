@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.11",
+    "date": "2026-12-30",
+    "title": "New OfferPath wordmark",
+    "changes": [
+      "Custom joined lettering now appears in the sidebar, sign-in screen, startup screen and bidder panel."
+    ]
+  },
+  {
     "version": "5.5.10",
     "date": "2026-12-30",
     "title": "Recognize completed application work",

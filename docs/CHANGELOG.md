@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.11 — 2026-12-30
+
+New OfferPath wordmark
+
+- Custom joined lettering now appears in the sidebar, sign-in screen, startup screen and bidder panel.
+
 ## 5.5.10 — 2026-12-30
 
 Recognize completed application work

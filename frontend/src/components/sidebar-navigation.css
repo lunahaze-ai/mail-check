@@ -354,7 +354,7 @@
   width:4.8em;
   aspect-ratio:215 / 40;
   background:linear-gradient(90deg,var(--foreground) 53%,var(--primary) 53%);
-  mask:url("/assets/offerpath-wordmark-v2.svg") center / contain no-repeat;
+  mask:url("/assets/offerpath-wordmark-v3.svg") center / contain no-repeat;
 }
 @media (forced-colors:active) {
   .brand-word .offerpath-lettering { forced-color-adjust:none; background:CanvasText }

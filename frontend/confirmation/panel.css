@@ -32,7 +32,7 @@ body { font-family:"Geist Variable", system-ui, sans-serif; color:var(--foregrou
   width:76px;
   height:15px;
   background:linear-gradient(90deg,var(--foreground) 53%,var(--primary) 53%);
-  mask:url("../public/assets/offerpath-wordmark-v2.svg") center / contain no-repeat;
+  mask:url("../public/assets/offerpath-wordmark-v3.svg") center / contain no-repeat;
 }
 @media (max-width:379px) {
   .confirmation-header:has(.confirmation-location) .confirmation-brand span { display:none }
