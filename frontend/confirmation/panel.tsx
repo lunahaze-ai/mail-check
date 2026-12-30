@@ -1,3 +1,4 @@
+import {newerExtension} from "../src/lib/extension-version"
 import {useCallback, useEffect, useRef, useState} from "react"
 import {createRoot} from "react-dom/client"
 import {ArrowLeft, Camera, CircleCheck, Clock3, ExternalLink, Link2, MapPin, Puzzle, RefreshCw, Send, ShieldAlert, ShieldCheck} from "lucide-react"
@@ -14,6 +15,7 @@ import "./panel.css"
 
 type Status = {
   answersPaused?: boolean; answerOrigin?: string; answerKey?: string; collecting?: boolean; fieldCount?: number; partial?: boolean
+  version?: string
   connected?: boolean
   origin?: string
   candidate?: string
@@ -91,6 +93,22 @@ function ToolbarGuide({capture = false}: {capture?: boolean}) {
 
 export function Panel() {
   const [status, setStatus] = useState<Status>({})
+  const [update,setUpdate] = useState<string>()
+  useEffect(()=>{
+    setUpdate(undefined)
+    if (!status.connected || !status.origin || !version || !browser) return
+    let live = true
+    const check = async () => {
+      try {
+        const result = await browser.sendMessage({type:"extension-version"})
+        if (live && result.origin === status.origin && result.version)
+          setUpdate(newerExtension(result.version,version) ? result.version : undefined)
+      } catch { /* Keep the job workflow available offline. */ }
+    }
+    void check()
+    const timer = window.setInterval(check,300000)
+    return ()=>{live=false; window.clearInterval(timer)}
+  },[status.connected,status.origin])
   const [busy, setBusy] = useState(false)
   const [switchingTabs, setSwitchingTabs] = useState(false)
   const [error, setError] = useState("")
@@ -445,6 +463,13 @@ export function Panel() {
           void refresh().catch(() => setError("Could not refresh OfferPath."))
         }}><RefreshCw size={16}/></Button>
       </header>
+      {update && status.connected && status.origin?.startsWith("https://") &&
+        <div role="status" style={{padding:"8px 14px",fontSize:13,background:"var(--muted)"}}>
+          <strong>Update available · v{update}</strong>{" "}
+          <a style={{color:"var(--primary)",textDecoration:"underline"}} target="_blank" rel="noopener noreferrer"
+            href={new URL("/downloads/offerpath-confirmation-chrome.zip",status.origin).href}>Download ZIP</a>
+          <div>Finish open jobs first. Extract over your extension folder, then reload OfferPath in Chrome Extensions.</div>
+        </div>}
       {showScreenshotActions && <div className="confirmation-capture-bar" role="group" aria-label="Screenshot actions">
         <Button type="button" size="sm" variant={sendAvailable ? "outline" : "default"} disabled={busy || !captureAvailable}
           onClick={() => void act("capture")}>

@@ -58,6 +58,7 @@ def test_chrome_extension_download_requires_sign_in(system, tmp_path, monkeypatc
                 "username": "Dany", "password": "bidder-password-123", "role": "bidder",
             })
             assert signed_in.status_code == 200
+        assert client.get("/api/auth/session").headers["X-OfferPath-Extension-Version"] == __version__
         assert client.get(CONFIRMATION_DOWNLOAD).status_code == 404
         (tmp_path / "offerpath-confirmation-chrome.zip").write_bytes(b"fixture archive")
         download = client.get(CONFIRMATION_DOWNLOAD)

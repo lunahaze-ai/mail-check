@@ -760,3 +760,9 @@
 .sourcing-add-sheet .sourcing-add-sheet-list li span { color: var(--muted-foreground); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sourcing-add-sheet .sourcing-add-sheet-footer { display: flex; justify-content: flex-end; margin-top: 8px; }
 @media (max-width: 520px) { .sourcing-add-sheet .sourcing-add-sheet-form { flex-direction: column; align-items: stretch; } }
+
+.extension-notice { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 16px; font-size:13px; color:var(--muted-foreground); background:color-mix(in srgb,var(--primary) 7%,var(--card)); border-bottom:1px solid var(--border) }
+.extension-notice > div { flex:1 1 220px }
+.extension-notice strong { color:var(--foreground) }
+.extension-notice a { font-weight:600; color:var(--primary); text-decoration:underline; text-underline-offset:3px }
+.extension-notice button { padding:6px; cursor:pointer }

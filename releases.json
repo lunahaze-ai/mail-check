@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.8.0",
+    "date": "2026-12-30",
+    "title": "Bidder extension update notices",
+    "changes": [
+      "Job sourcing and the connected Chrome panel now announce new bidder extension releases with a direct ZIP download."
+    ]
+  },
+  {
     "version": "5.7.0",
     "date": "2026-12-30",
     "title": "Automatic answer capture on approved sites",

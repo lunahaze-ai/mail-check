@@ -503,6 +503,11 @@ chrome.action.onClicked.addListener(tab => {
 })
 
 async function panel(message) {
+  if (message.type === "extension-version") {
+    const linked = await read("pair")
+    const {version} = await bridge(linked,"extension-version")
+    return {version, origin:linked.origin}
+  }
   if (message.type === "open-job") return launch(message, null, true)
   if (message.type === "configure") {
     let url

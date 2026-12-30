@@ -424,7 +424,10 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
         return {'ok':True}
 
     @app.get('/api/auth/session')
-    def session(request:Request):
+    def session(request:Request, response: Response):
+        from .. import __version__
+        if (HERE / "frontend_dist" / "offerpath-confirmation-chrome.zip").is_file():
+            response.headers["X-OfferPath-Extension-Version"] = __version__
         return request.state.identity or {'role':None,'managed':True}
 
     @app.post('/api/auth/login')

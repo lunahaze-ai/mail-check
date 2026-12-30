@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.8.0 — 2026-12-30
+
+Bidder extension update notices
+
+- Job sourcing and the connected Chrome panel now announce new bidder extension releases with a direct ZIP download.
+
 ## 5.7.0 — 2026-12-30
 
 Automatic answer capture on approved sites

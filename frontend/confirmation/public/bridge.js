@@ -1,6 +1,12 @@
 // Installed only by the bidder invoking the extension on the OfferPath Sourcing tab.
 if (!globalThis.offerPathConfirmationBridge) {
   globalThis.offerPathConfirmationBridge = true
+  const announce = () => {
+    if (chrome.runtime.id && chrome.runtime.getManifest) window.postMessage({
+      type:"offerpath:extension-version", version:chrome.runtime.getManifest().version
+    }, location.origin)
+  }
+  announce()
   const root = document.documentElement
   const appearance = () => ({theme:root.dataset.theme, palette:root.dataset.palette || "classic"})
   new MutationObserver(() => {
@@ -9,6 +15,10 @@ if (!globalThis.offerPathConfirmationBridge) {
 
   window.addEventListener("message", async event => {
     const data = event.data
+    if (event.source === window && event.origin === location.origin && data?.type === "offerpath:check-extension") {
+      announce()
+      return
+    }
     if (event.source !== window || event.origin !== location.origin || data?.type !== "offerpath:screenshot-launch") return
     let reply
     try {
@@ -28,7 +38,9 @@ if (!globalThis.offerPathConfirmationBridge) {
   let knownSession, knownLocation
   const currentSession = async fresh => {
     if (!fresh && knownSession && Date.now() - knownSession.at < SESSION_FRESH_MS) return knownSession.value
-    const value = await fetch("/api/auth/session", {cache:"no-store"}).then(response => response.json())
+    const response = await fetch("/api/auth/session", {cache:"no-store"})
+    const value = await response.json()
+    value.extensionVersion = response.headers?.get?.("X-OfferPath-Extension-Version")
     knownSession = {at:Date.now(), value}
     return value
   }
@@ -56,6 +68,7 @@ if (!globalThis.offerPathConfirmationBridge) {
       if (session.workspace_id !== message.workspace || session.bidder_id !== message.bidder) {
         return {error:"Your OfferPath session changed. Connect again.", reconnect:true}
       }
+      if (message.operation === "extension-version") return {version:session.extensionVersion}
       if (message.operation === "session-check") return {ok:true}
       if (["location", "todo", "launch"].includes(message.operation)) {
         const location = await currentLocation(session, message.operation === "location")

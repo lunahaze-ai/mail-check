@@ -1,3 +1,4 @@
+import { ExtensionNotice } from "../components/extension-notice";
 import { isPageDate, usePageState } from "@/lib/page-state";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -193,6 +194,7 @@ export default function SourcingPage({ fullToolbar = false }: { fullToolbar?: bo
   );
   return (
     <div className="sourcing-page">
+      {!admin && <ExtensionNotice/>}
       {/* Scope bar: who and which account; account-level settings and alerts on the right.
           Table-level controls (status, filters, order) live with the table below. */}
       <div className="sourcing-toolbar sourcing-topbar">

@@ -1082,7 +1082,10 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
         return frontend_page() or PlainTextResponse("Build the React console to enable sign-in.", status_code=503)
 
     @app.get("/api/auth/session")
-    def auth_session(request: Request):
+    def auth_session(request: Request, response: Response):
+        from .. import __version__
+        if (FRONTEND_DIST / "offerpath-confirmation-chrome.zip").is_file():
+            response.headers["X-OfferPath-Extension-Version"] = __version__
         return {"role": request.state.role, **({"bidder_id": request.state.bidder_id} if request.state.bidder_id else {})}
 
     def visits_path():
