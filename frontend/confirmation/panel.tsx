@@ -13,7 +13,7 @@ import {Button} from "@/components/ui/button"
 import "./panel.css"
 
 type Status = {
-  answerOrigin?: string; answerKey?: string; collecting?: boolean; fieldCount?: number; partial?: boolean
+  answersPaused?: boolean; answerOrigin?: string; answerKey?: string; collecting?: boolean; fieldCount?: number; partial?: boolean
   connected?: boolean
   origin?: string
   candidate?: string
@@ -457,8 +457,8 @@ export function Panel() {
         <div style={{padding:"6px 14px",fontSize:12,lineHeight:1.5}}>
           <button type="button" disabled={busy} style={{color:"var(--primary)",cursor:"pointer",fontWeight:600}}
             onClick={()=>void act(status.collecting ? "answers-off" : "answers-on")}>
-            {status.collecting ? "Stop & clear" : "Include answers"}
-          </button> · {status.collecting ? (status.fieldCount || 0)+" fields captured"+(status.partial ? " · Partial" : "") : "Optional for this job"}
+            {status.collecting ? "Stop & clear" : status.answersPaused ? "Resume answers" : "Allow on this site"}
+          </button> · {status.collecting ? "Answers on · "+(status.fieldCount || 0)+" fields captured"+(status.partial ? " · Partial" : "") : status.answersPaused ? "Off for this job" : "Auto-include answers on future jobs here"}
           <div>Shares contact details, written responses and field completion with admins for quality review when you send. {status.preview && "Clearing also discards the preview."}</div>
         </div>}
       {showCaptureGuide && <ToolbarGuide capture/>}

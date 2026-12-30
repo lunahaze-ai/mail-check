@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.7.0",
+    "date": "2026-12-30",
+    "title": "Automatic answer capture on approved sites",
+    "changes": [
+      "Grant site access once to include answers on future tracked applications. Stop and clear pauses the current job without affecting the next one."
+    ]
+  },
+  {
     "version": "5.6.0",
     "date": "2026-12-30",
     "title": "Application answer quality",

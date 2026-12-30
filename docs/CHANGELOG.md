@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.7.0 — 2026-12-30
+
+Automatic answer capture on approved sites
+
+- Grant site access once to include answers on future tracked applications. Stop and clear pauses the current job without affecting the next one.
+
 ## 5.6.0 — 2026-12-30
 
 Application answer quality

@@ -229,6 +229,40 @@ function answerSite(tab) {
   if (url.protocol === "https:" && url.origin !== tab.offerPathOrigin) return url.origin
 }
 
+async function siteGranted(origin) {
+  if (!origin) return false
+  try { return await chrome.permissions.contains({origins:[origin+"/*"]}) }
+  catch { return false }
+}
+
+function clearFields(tab) {
+  delete tab.answerSite
+  delete tab.answers
+  delete tab.partial
+}
+
+async function autoCollect(tab) {
+  const origin = answerSite(tab)
+  if (tab.answersPaused || !origin || !tab.documentId || !await siteGranted(origin)) return false
+  const status = await read(statusSlot(tab.attempt))
+  if (status?.completed || ["pending","accepted"].includes(status?.decision)) return false
+  const linked = await read("pair")
+  return !!linked && linked.origin === tab.offerPathOrigin
+}
+
+function startCollector(tab) {
+  // collect() queues its snapshot behind the navigation write. Never await it inside updateAttempt.
+  void collect(tab).catch(()=>updateAttempt(async()=>{
+    const tabs = await readTabs()
+    const current = tabs[tab.tabId]
+    if (current?.attempt === tab.attempt && current.documentId === tab.documentId &&
+        current.answerSite === tab.answerSite) {
+      clearFields(current)
+      await write("applicationTabs",tabs)
+    }
+  }))
+}
+
 async function stopCollecting(tab) {
   if (!tab?.documentId) return
   await chrome.scripting.executeScript({target:{tabId:tab.tabId,documentIds:[tab.documentId]},
@@ -281,14 +315,14 @@ async function navigate(details) {
     unverified:!invalid && outcome.unverified,
     invalid, invalidReason:invalid ? "posting" : undefined}
   const next = tabs[details.tabId]
-  if (next.answerSite && next.answerSite !== answerSite(next)) {
-    void stopCollecting(next)
-    delete next.answerSite
-    delete next.answers
-    delete next.partial
+  const allowed = await autoCollect(next)
+  if (next.answerSite && (!allowed || next.answerSite !== answerSite(next))) {
+    if (context.documentId === next.documentId) void stopCollecting(context)
+    clearFields(next)
   }
+  if (allowed) next.answerSite = answerSite(next)
   await write("applicationTabs", tabs)
-  if (next.answerSite) void collect(next).catch(()=>{})
+  if (next.answerSite) startCollector(next)
 }
 
 function trackNavigation(details) {
@@ -299,6 +333,35 @@ function trackNavigation(details) {
   void updateAttempt(() => navigate(details))
 }
 
+// A grant also covers other open applications on that origin. Never inject into unrelated tabs.
+async function refreshPermissions(removed) {
+  const tabs = await readTabs()
+  for (const tab of Object.values(tabs)) {
+    if (!tab.attempt) continue
+    if (removed) {
+      if (tab.answerSite && !await siteGranted(tab.answerSite)) {
+        void stopCollecting(tab)
+        clearFields(tab)
+      }
+      const slot = previewSlot(tab.tabId)
+      const preview = await read(slot)
+      if (preview?.answers && !await siteGranted(new URL(preview.page).origin)) {
+        clearFields(preview)
+        await write(slot,preview)
+      }
+    } else if (!tab.answerSite && await autoCollect(tab)) {
+      tab.answerSite = answerSite(tab)
+      startCollector(tab)
+    }
+  }
+  await write("applicationTabs", tabs)
+}
+chrome.permissions?.onAdded?.addListener?.(change=>{
+  if (change.origins?.length) void updateAttempt(()=>refreshPermissions(false))
+})
+chrome.permissions?.onRemoved?.addListener?.(change=>{
+  if (change.origins?.length) void updateAttempt(()=>refreshPermissions(true))
+})
 chrome.webNavigation.onCommitted.addListener(trackNavigation)
 chrome.webNavigation.onHistoryStateUpdated.addListener(trackNavigation)
 chrome.webNavigation.onReferenceFragmentUpdated.addListener(trackNavigation)
@@ -491,11 +554,11 @@ async function panel(message) {
       const current = await readTabs()
       const t = current[browserTabId]
       if (t?.attempt !== message.key || t.documentId !== context.documentId) throw new Error("Application changed.")
-      delete t.answers
-      delete t.partial
-      delete t.answerSite
+      clearFields(t)
+      t.answersPaused = message.type === "answers-off"
       if (message.type === "answers-on") {
         if (!message.origin || message.origin !== answerSite(t)) throw new Error("Open the application form first.")
+        if (!await siteGranted(message.origin)) throw new Error("Allow site access before including answers.")
         t.answerSite = message.origin
       }
       await write("applicationTabs",current)
@@ -565,20 +628,20 @@ async function panel(message) {
   const openJobs = Object.values(tabs).filter(tab => !tab.standalone && !tab.invalid && !expired(tab))
     .map(tab => ({tabId:tab.sourcingTab, rowId:tab.rowId}))
   const currentPreview = context && !invalid && preview?.attempt === context.attempt ? preview : undefined
-  const tabState = {answerOrigin:answerSite(context), answerKey:context?.attempt, collecting:!!context?.answerSite || !!currentPreview?.answers?.length,
+  const tabState = {answersPaused:!!context?.answersPaused, answerOrigin:answerSite(context), answerKey:context?.attempt, collecting:!!context?.answerSite || !!currentPreview?.answers?.length,
     fieldCount:(currentPreview || context)?.answers?.length || 0, partial:!!(currentPreview || context)?.partial, browserTabId, openJobs, current, invalid, invalidReason, waitingForPage, unverified:!!context?.unverified && !invalid}
   if (!context?.attempt) return {connected:!!linked, notice, origin, ...colors, ...tabState,
     url:context?.url, queue_attempt:!!context?.queue_attempt, local_only:!!context}
   if (message.type === "upload") {
     if (!currentPreview || message.key !== currentPreview.key) throw new Error("Capture a screenshot again.")
     const {attempt, key, image, page} = currentPreview
+    if (currentPreview.answers && !await siteGranted(new URL(page).origin)) clearFields(currentPreview)
     const result = await bridge(linked, "upload", {attempt, key, image, page, answers:currentPreview.answers, partial:currentPreview.partial, grant:context.grant})
     await updateAttempt(async () => {
       const latest = await readTabs()
       if (latest[browserTabId]?.attempt === context.attempt) {
-        delete latest[browserTabId].partial
-        delete latest[browserTabId].answers
-        delete latest[browserTabId].answerSite
+        clearFields(latest[browserTabId])
+        latest[browserTabId].answersPaused = true
         await write("applicationTabs",latest)
       }
     })

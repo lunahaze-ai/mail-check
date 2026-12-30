@@ -2,9 +2,9 @@
 
 ## Bidder workflow
 
-Open a job from OfferPath To do. On the application site, choose **Include answers** before filling the form. Chrome asks for permission on that HTTPS site. Permission alone does not enable collection on other jobs. The capture choice is specific to this job tab. Use **Stop & clear** to discard the answers and any pending preview. You can still send a screenshot without enabling this option.
+Open a job from OfferPath To do. On each new application site, choose **Allow on this site** and approve Chrome’s permission prompt. OfferPath automatically includes answers on tracked applications on permitted sites, including sites already granted access. Untracked tabs are excluded. **Stop & clear** discards answers and the pending preview and pauses capture for this job tab until **Resume answers**. To disable the site permanently, revoke site access in Chrome’s extension settings. You can still send a screenshot without enabling this option.
 
-The extension records the latest observed value per question at form changes, focus changes, navigation actions and screenshot capture. It does not record keystrokes. For a multi-step form, keep using the same tab and origin. If the site changes, enable collection again on the new origin. Check the field count before sending. The preview freezes the captured answers together with the screenshot. Retake it after correcting an answer.
+The extension records the latest observed value per question at form changes, focus changes, navigation actions and screenshot capture. It does not record keystrokes. For a multi-step form, keep using the same tab and origin. Changing origins starts a new snapshot. Previously authorized sites start automatically. Grant access only for new sites. Check the field count before sending. The preview freezes the captured answers together with the screenshot. Retake it after correcting an answer.
 
 ## Admin review
 

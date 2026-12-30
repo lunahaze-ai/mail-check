@@ -82,6 +82,8 @@ function worker() {
   const storage: Record<string, unknown> = {applicationTabs:{8:current}, pair:{...identity, origin, tabId:2, documentId:"paired"}}
   const status = {decision:"ready", completed:false}
   const chrome = {
+    permissions:{contains:vi.fn(async (_request:{origins:string[]})=>false),
+      onAdded:chromeEvent<{origins:string[]}>(),onRemoved:chromeEvent<{origins:string[]}>()},
     storage:{local:{get:async () => ({origin})},
       session:{get:async (keys: string | string[]) => Object.fromEntries([keys].flat().map(key => [key, storage[key]])),
         set:vi.fn(async (value: object) => Object.assign(storage,value)),
@@ -428,6 +430,35 @@ describe("capturing while applying", () => {
     expect(applications(storage)[8]).toMatchObject({rowId:"first"})
   })
 
+  it("reuses a site grant for a second job, honors stop and clears revoked previews", async () => {
+    const {chrome,context,storage,launch} = worker()
+    const origin="https://example.test"
+    const navigate=(id:number,path:string,doc:string)=>context.navigate({frameId:0,tabId:id,
+      documentLifecycle:"active",documentId:doc,url:origin+path,transitionType:"link"})
+    const rows=[{question:"Email",value:"test@example.org"}]
+    chrome.scripting.executeScript.mockImplementation(async ({target,files})=>
+      files ? [{documentId:target.documentIds[0],result:rows}] : [])
+    applications(storage)[8].offerPathOrigin = "https://offerpath.test"
+    await navigate(8,"/first","a")
+    expect(chrome.scripting.executeScript).not.toHaveBeenCalled()
+    chrome.permissions.contains.mockImplementation(async ({origins})=>origins[0]===origin+"/*")
+    chrome.permissions.onAdded.emit({origins:[origin+"/*"]})
+    await vi.waitFor(()=>expect(applications(storage)[8].answers).toEqual(rows))
+    await context.panel({type:"answers-off",key:"started"})
+    await navigate(8,"/first/review","b")
+    expect(applications(storage)[8].answerSite).toBeUndefined()
+    expect(applications(storage)[8].answers).toBeUndefined()
+    await launch("second")
+    await navigate(9,"/second","c")
+    await vi.waitFor(()=>expect(applications(storage)[9].answers).toEqual(rows))
+    expect(applications(storage)[8].answers).toBeUndefined()
+    storage["preview:9"]={page:origin+"/second",answers:rows,image:"keep"}
+    chrome.permissions.contains.mockResolvedValue(false)
+    chrome.permissions.onRemoved.emit({origins:[origin+"/*"]})
+    await vi.waitFor(()=>expect(storage["preview:9"]).toEqual({page:origin+"/second",image:"keep"}))
+    expect(applications(storage)[9].answers).toBeUndefined()
+  })
+
   it("sends a captured account page for the current job even after another application step loads", async () => {
     const {chrome, context, storage} = worker()
     applications(storage)[8] = {...(applications(storage)[8] as object), ...application,
@@ -442,6 +473,7 @@ describe("capturing while applying", () => {
     })
     Object.assign(chrome.runtime, {sendMessage:async () => ({image:"frame"})})
     context.crypto = {randomUUID:() => "preview-key"}
+    chrome.permissions.contains.mockResolvedValue(true)
     const rows = [{question:"Name",kind:"contact",value:"Test Name"}]
     Object.assign(chrome, {scripting:{executeScript:async()=>[{documentId:"account",result:rows}]}})
     await context.panel({type:"answers-on",key:"started",origin:"https://accounts.acme.test"})

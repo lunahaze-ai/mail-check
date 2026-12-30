@@ -1,6 +1,6 @@
 import warnings
 
-__version__ = "5.6.0"
+__version__ = "5.7.0"
 
 # pyproject.toml keeps Pika below 2.0, where this connection type is removed. Every server process
 # loads this file first, so the notice stays out of the server window; other warnings still show.
