@@ -13,7 +13,7 @@ export type ProfilePoints = { interviews: (number | null)[]; applications: (numb
 /** ``points`` are weekly values, ``daily`` the same metrics per day. */
 export type ProfileSeries = { id: number; label: string; email: string; color: number; points: ProfilePoints; daily: ProfilePoints; interview_bidders?: InterviewBidder[] }
 /** One bidder's share of a profile's interviews; ``id`` is null for interviews without a known bidder. */
-export type InterviewBidder = { id: number | null; name: string; points: (number | null)[]; daily: (number | null)[] }
+export type InterviewBidder = { past?: boolean; id: number | null; name: string; points: (number | null)[]; daily: (number | null)[] }
 export type RateAvailability = { available: boolean; reason: string | null; emails: number; matched: number; share: number | null }
 export type BidderPoint = { carryover: number; new: number; available: number; completed: number; expired: number; remaining: number; completion_rate: number | null; checked: number } | null
 export type WorkloadPoint = { new: number | null; checked: number | null; backlog: number | null; expired: number | null }

@@ -24,7 +24,7 @@ export default function BidderManagement({initiallyOpen=false,embedded=false}:{i
   const query = useQuery({ queryKey: ["bidder-management"], queryFn: ({ signal }) => request<Report>("/api/payments/management", { signal }), enabled: open })
   const access=useQuery({queryKey:["bidder-access"],queryFn:({ signal }) =>request<{bidders:{bidder_id:number;enabled:boolean}[]}>("/api/auth/bidders/manage", { signal }),enabled:open})
   const mutation = useMutation({ mutationFn: ({ url, body }: { url: string; body: unknown }) => api.post(url, body), onSuccess: async () => {
-    await Promise.all(["bootstrap", "applications-today", "bidder-access", "bidder-management", "payments", "dashboard-accounts", "dashboard", "sourcing-index", "sourcing-search", "login-bidders", "bidder-visibility"].map(key => client.invalidateQueries({ queryKey: [key] })))
+    await Promise.all(["bootstrap", "applications-today", "bidder-access", "bidder-management", "payments", "dashboard-accounts", "dashboard-metrics", "dashboard", "sourcing-index", "sourcing-search", "login-bidders", "bidder-visibility"].map(key => client.invalidateQueries({ queryKey: [key] })))
     toast("Saved.", "success")
   } })
   const write = (url: string, body: unknown) => mutation.mutateAsync({ url, body })

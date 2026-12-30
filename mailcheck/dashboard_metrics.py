@@ -239,11 +239,11 @@ def interview_bidders(conn, data: dict, start: date, end: date) -> dict[int, tup
             for event, who in credits(conn, list(wanted.values())).items()}
 
 
-def split_interviews(mine: list, owners: dict, weeks: list[date], days: list[date], own: dict) -> list[dict]:
+def split_interviews(mine: list, owners: dict, weeks: list[date], days: list[date], own: dict, roster: dict) -> list[dict]:
     """One profile's interviews per bidder. At every period the parts add up to the profile's
     interviews; those without a known bidder come last, with id None."""
     weekly, daily = defaultdict(set), defaultdict(set)
-    parts = set()
+    parts = set(roster.items())
     for day, event in mine:
         if event in owners:
             parts.add(owners[event])
@@ -251,12 +251,13 @@ def split_interviews(mine: list, owners: dict, weeks: list[date], days: list[dat
             daily[owners[event], day].add(event)
     def values(found, part, periods, known):
         return [None if total is None else len(found.get((part, period), ())) for period, total in zip(periods, known)]
-    return [{"id": part[0], "name": part[1], "points": values(weekly, part, weeks, own["points"]["interviews"]),
+    return [{"id": part[0], "name": part[1],
+             "past": part[0] is not None and part[0] not in roster, "points": values(weekly, part, weeks, own["points"]["interviews"]),
              "daily": values(daily, part, days, own["daily"]["interviews"])}
-            for part in sorted(parts, key=lambda part: (part[0] is None, part[1].casefold(), part[0] or 0))]
+            for part in sorted(parts, key=lambda part: (part[0] is None, part[0] not in roster, part[1].casefold(), part[0] or 0))]
 
 
-def profile_series(conn, data: dict, start: date, end: date, now: datetime, application_counts, owners: dict | None = None) -> dict:
+def profile_series(conn, data: dict, start: date, end: date, now: datetime, application_counts, owners: dict | None = None, *, bidder=None) -> dict:
     """Weekly (``points``) and daily (``daily``) values per profile for each metric. None
     marks periods without records; only interviews have values for days still ahead.
     With ``owners`` (interview_bidders) each profile also gets its interviews per bidder."""
@@ -324,8 +325,18 @@ def profile_series(conn, data: dict, start: date, end: date, now: datetime, appl
                "color": colors.get(aid, max(0, aid - 1) % 6), **both(own.get(aid, empty))}
               for aid in data["scope_ids"]]
     if owners is not None:
+        # The legend follows today's assignments, independent of the chart date range.
+        rosters = defaultdict(dict)
+        for assignment in conn.execute("""
+                SELECT a.account_id,b.id,b.name FROM bidder_assignments a
+                JOIN bidders b ON b.id=a.bidder_id
+                WHERE b.removed_at IS NULL AND b.disabled_at IS NULL
+                  AND a.start_date<=? AND (a.end_date IS NULL OR a.end_date>=?)
+                  AND (? IS NULL OR b.id=?)""", (today.isoformat(), today.isoformat(), bidder, bidder)):
+            rosters[assignment["account_id"]][assignment["id"]] = assignment["name"]
         for row in series:
-            row["interview_bidders"] = split_interviews(own.get(row["id"], empty)["interviews"], owners, weeks, days, row)
+            row["interview_bidders"] = split_interviews(
+                own.get(row["id"], empty)["interviews"], owners, weeks, days, row, rosters[row["id"]])
     # The combined line is computed from the merged records, so a shared interview counts
     # once and rates are weighted by cohort size.
     total = both({kind: [item for aid in data["scope_ids"] for item in own.get(aid, empty)[kind]] for kind in empty})
@@ -536,7 +547,7 @@ def report(conn, *, weeks: int | None = None, start: date | None = None, end: da
         "summaries": summaries(data, now, application_counts, previous_comparable),
         "profiles": profile_series(conn, data, first, last, now, application_counts,
                                    # Who got each interview is shown to admins only.
-                                   interview_bidders(conn, data, first, last) if admin else None),
+                                   interview_bidders(conn, data, first, last) if admin else None, bidder=bidder),
         "bidders": bidder_series(conn, rows, first, last, now, checked, bidder=bidder),
         "payments": payment_overview(conn, today, admin=admin, bidder=bidder),
     }

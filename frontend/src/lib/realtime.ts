@@ -72,7 +72,7 @@ export function useRealtimeUpdates() {
   const client=useQueryClient()
   useEffect(()=>{
     if(!session?.workspace_id || session.must_change_password)return
-    const keys=new Set(['bootstrap','accounts','triage','reader','dashboard','payments','interviews',
+    const keys=new Set(['bootstrap','accounts','triage','reader','dashboard','dashboard-metrics','payments','interviews',
       'pipeline','interview-processes','sourcing','sourcing-index','sourcing-search','sourcing-viewer','dashboard-accounts',
       'sourcing-filters','sourcing-role-filters','sourcing-company-limits','sourcing-delete-preview','bidder-management','bidder-access','bidder-visibility','followups','reply-context',
       'interview-job','status','applications-today','realtime-accounts',

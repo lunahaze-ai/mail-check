@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.2",
+    "date": "2026-12-29",
+    "title": "Current bidders on profile charts",
+    "changes": [
+      "Profile interview charts now include current bidders with zero interviews and label past contributors separately. Refresh also reloads the bidder list."
+    ]
+  },
+  {
     "version": "5.5.1",
     "date": "2026-12-29",
     "title": "Simpler screenshot review",

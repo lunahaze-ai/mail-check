@@ -161,7 +161,8 @@ function Workspace({ data }: { data: DashboardMetrics }) {
     if (credited?.length) {
       series = credited.map(b => {
         const index = work.series.findIndex(w => w.id === b.id)
-        return { key: `i${b.id ?? "none"}`, name: b.id == null ? "Not matched" : b.name, full: b.id == null ? "Not matched to a bidder" : b.name,
+        const label = b.past ? `Past · ${b.name}` : b.name
+        return { key: `i${b.id ?? "none"}`, name: b.id == null ? "Not matched" : label, full: b.id == null ? "Not matched to a bidder" : label,
           color: b.id == null ? "var(--muted-foreground)" : bidderColor(index < 0 ? b.id : index), values: grain === "daily" ? b.daily : b.points }
       })
       subtitle = `Interviews on ${chosen.full}, by the bidder who applied and when they take place`
@@ -235,7 +236,7 @@ export default function DashboardPage({ readOnly = false }: { bootstrap?: Bootst
   }, [search, custom, weeks, readOnly])
   const incomplete = custom && (!search.get("start") || !search.get("end"))
   const query = useQuery({ queryKey: ["dashboard-metrics", params.toString()], queryFn: ({ signal }) => api.dashboardMetrics(params, signal), enabled: !incomplete, placeholderData: previous => previous })
-  const { data: scope } = useQuery({ queryKey: ["dashboard-accounts"], queryFn: ({ signal }) => api.dashboardAccounts(signal) })
+  const { data: scope, refetch: refreshScope } = useQuery({ queryKey: ["dashboard-accounts"], queryFn: ({ signal }) => api.dashboardAccounts(signal) })
   const update = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(search)
     for (const [key, value] of Object.entries(changes)) { if (value !== null) next.set(key, value); else next.delete(key) }
@@ -246,8 +247,9 @@ export default function DashboardPage({ readOnly = false }: { bootstrap?: Bootst
     : update({ weeks: Number(value) === DEFAULT_WEEKS ? null : value, start: null, end: null })
   const filtered = custom || search.has("weeks") || !!search.get("account") || (!readOnly && !!search.get("bidder"))
   const refresh = async () => {
-    const result = await query.refetch()
-    if (result.error) toast(result.error.message || "Could not refresh the dashboard.", "error")
+    const [result, roster] = await Promise.all([query.refetch(), refreshScope()])
+    const error = result.error ?? roster.error
+    if (error) toast(error.message || "Could not refresh the dashboard.", "error")
   }
   const data = query.data
   if (query.error && !data) return <div className="page-wrap"><EmptyState title="Dashboard is unavailable" description={query.error instanceof Error ? query.error.message : "Try loading the dashboard again."} action={<div className="flex flex-wrap justify-center gap-2"><Button onClick={() => void query.refetch()}>Try again</Button>{filtered && <Button variant="outline" onClick={() => setSearch(new URLSearchParams())}>Reset filters</Button>}</div>} /></div>

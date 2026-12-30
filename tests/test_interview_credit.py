@@ -361,6 +361,30 @@ def test_recorded_payment_keeps_its_amount_and_interview_count(conn):
     assert row(conn)["payment"]["interview_count"] == 0
 
 
+def test_dashboard_current_roster_and_past_credit(conn):
+    applied(conn, 1, "Acme")
+    interview(conn, "Acme")
+    conn.execute("UPDATE bidder_assignments SET end_date='2026-12-08' WHERE bidder_id=1")
+    conn.execute("UPDATE bidder_assignments SET end_date='2026-12-09' WHERE bidder_id=2")
+    conn.execute("UPDATE bidders SET name='New name' WHERE id=2")
+    conn.commit()
+    now = datetime(2026, 12, 9, 18, tzinfo=timezone.utc)
+
+    def parts():
+        series = dashboard_metrics.report(conn, weeks=4, now=now)["profiles"]["series"]
+        return next(p for p in series if p["id"] == 1)["interview_bidders"]
+
+    current, past = parts()
+    assert (current["name"], current["past"]) == ("New name", False)
+    assert (past["name"], past["past"]) == ("Alex", True)
+    for grain in ("points", "daily"):
+        assert sum(filter(None, current[grain])) == 0
+        assert sum(filter(None, past[grain])) == 1
+    conn.execute("UPDATE bidders SET disabled_at='2026-12-09' WHERE id=2")
+    conn.commit()
+    assert [p["id"] for p in parts()] == [1]
+
+
 def test_dashboard_splits_a_profile_by_bidder_and_adds_up(conn):
     applied(conn, 1, "Acme")
     applied(conn, 2, "Globex")

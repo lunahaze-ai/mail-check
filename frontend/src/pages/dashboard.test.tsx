@@ -227,7 +227,7 @@ it("never sends a bidder filter for bidder sign-ins and shows load errors with a
 
 it("splits one profile's interviews by the bidder who applied", async () => {
   const value = metrics()
-  value.profiles.series[1].interview_bidders = [{ id: 1, name: "Alex", points: [4, 3], daily: [1, 0] }, { id: null, name: "", points: [2, 1], daily: [0, 0] }]
+  value.profiles.series[1].interview_bidders = [{ id: 1, name: "Alex", points: [4, 3], daily: [1, 0] }, { id: 2, name: "Blair", past: true, points: [0, 1], daily: [0, 1] }, { id: null, name: "", points: [2, 1], daily: [0, 0] }]
   vi.mocked(api.dashboardMetrics).mockResolvedValue(value)
   mount()
   await screen.findByRole("heading", { name: "Weekly interview performance" })
@@ -235,6 +235,7 @@ it("splits one profile's interviews by the bidder who applied", async () => {
   expect((await rows())[0]).toMatchObject({ i1: 4, inone: 2 })
   expect((await rows())[0].p2).toBeUndefined()
   expect(screen.getByText(/by the bidder who applied/)).toBeTruthy()
+  expect(screen.getAllByText("Past · Blair").length).toBeGreaterThan(0)
   expect(screen.getAllByText("Not matched").length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole("button", { name: "Daily" }))
   expect((await rows())[0].i1).toBe(1)

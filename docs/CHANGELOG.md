@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.2 — 2026-12-29
+
+Current bidders on profile charts
+
+- Profile interview charts now include current bidders with zero interviews and label past contributors separately. Refresh also reloads the bidder list.
+
 ## 5.5.1 — 2026-12-29
 
 Simpler screenshot review
