@@ -11,7 +11,8 @@ import time
 import uuid
 
 from . import application_confirmation as evidence, config, db, native_sourcing
-from .llm.client import LLMClient
+from .llm.client import LLMClient, LLMError
+from importlib.util import find_spec
 
 log = logging.getLogger(__name__)
 PROMPT = """Classify only the application stage visible in this screenshot.
@@ -30,6 +31,44 @@ Use {"result":"uncertain"} for unreadable, unrelated, ambiguous or historical sc
 An empty form, job description, standalone profile or button alone is insufficient."""
 
 _OCR_LOCK = Lock()
+RETRY_DELAYS = (60, 300, 900)
+ERRORS = {
+    "dependency": "OCR missing. Install the server dependencies.",
+    "init": "OCR could not start. Check the server runtime.",
+    "image": "OCR could not read this image.",
+    "timeout": "Model timed out.",
+    "connect": "Cannot reach the model server.",
+    "server": "Model server returned an error.",
+    "response": "Incomplete or invalid model reply.",
+    "configuration": "Check the model configuration.",
+    "internal": "Review failed. Check the server log.",
+}
+
+
+class OCRFailure(Exception):
+    pass
+
+
+def failure_code(exc):
+    if isinstance(exc, OCRFailure):
+        return exc.args[0]
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, json.JSONDecodeError):
+        return "response"
+    if isinstance(exc, LLMError):
+        code = {"deadline": "timeout", "busy": "server", "transport": "connect",
+                "http": "server"}.get(exc.category, exc.category)
+        return code if code in ERRORS else "internal"
+    return "internal"
+
+
+def retry_info(state):
+    if not state or not state.startswith("error:"):
+        return None
+    _, count, reason = state.split(":", 2)
+    return int(count), reason
+
 
 
 @lru_cache(maxsize=1)
@@ -41,7 +80,16 @@ def _reader():
 def read_text(image):
     # Keep OCR local and serialize access to the shared inference session.
     with _OCR_LOCK:
-        rows, _ = _reader()(image, use_cls=False)
+        try:
+            reader = _reader()
+        except ImportError as exc:
+            raise OCRFailure("dependency") from exc
+        except Exception as exc:
+            raise OCRFailure("init") from exc
+        try:
+            rows, _ = reader(image, use_cls=False)
+        except Exception as exc:
+            raise OCRFailure("image") from exc
     return "\n".join(text for _, text, score in rows or [] if float(score) >= .65)[:12000]
 
 
@@ -92,7 +140,7 @@ def inspect(endpoint, image):
             {"type": "image_url", "image_url": {"url": uri}},
         ], json_mode=True, max_tokens=300)
     if getattr(result, "finish_reason", None) not in (None, "stop"):
-        raise ValueError("Incomplete response")
+        raise LLMError("Incomplete response", category="response")
     return json.loads(result)
 
 
@@ -115,7 +163,7 @@ def setting(conn):
 def configure(conn, enabled, operator):
     endpoint = target() if enabled else ("","")
     if enabled and not all(endpoint):
-        raise ValueError("Configure a vision model in Settings first.")
+        raise ValueError("Configure a model in Settings first.")
     with db.atomic_write(conn):
         # Optional tables are initialized by an admin, including on existing shared workers.
         conn.execute("""CREATE TABLE IF NOT EXISTS screenshot_ai_settings(
@@ -125,7 +173,7 @@ def configure(conn, enabled, operator):
             state TEXT, token TEXT, updated REAL, model TEXT, operator TEXT)""")
         conn.execute("INSERT OR REPLACE INTO screenshot_ai_settings VALUES(1,?,?,?,0)",
                      (identity(endpoint) if enabled else "", operator, uuid.uuid4().hex))
-        conn.execute("DELETE FROM screenshot_ai_reviews WHERE state IN ('working','offline')")
+        conn.execute("DELETE FROM screenshot_ai_reviews WHERE state IN ('working','offline','queued') OR state LIKE 'error:%'")
 
 
 def describe(conn, queue):
@@ -133,25 +181,56 @@ def describe(conn, queue):
     endpoint = target()
     enabled = bool(cfg and cfg["target"] == identity(endpoint))
     queue["ai"] = {"enabled": enabled, "model": endpoint[1], "available": bool(all(endpoint)),
-                   "paused": bool(enabled and cfg["retry_after"] > time.time())}
+                   "paused": False}
+    if "gpt-oss" in endpoint[1].lower() and find_spec("rapidocr_onnxruntime") is None:
+        queue["ai"]["warning"] = ERRORS["dependency"]
     if cfg:
         ids = [item["id"] for item in queue["items"]]
         if ids:
             placeholders = ",".join("?" for _ in ids)
-            states = dict(conn.execute(f"SELECT evidence_id,state FROM screenshot_ai_reviews WHERE evidence_id IN ({placeholders})",ids))
+            states = {r["evidence_id"]: r for r in conn.execute(
+                f"SELECT evidence_id,state,updated FROM screenshot_ai_reviews WHERE evidence_id IN ({placeholders})", ids)}
             for item in queue["items"]:
-                if item["id"] in states:
-                    item["ai"] = states[item["id"]]
+                row = states.get(item["id"])
+                if row is None:
+                    continue
+                state = row["state"]
+                item["ai"] = state
+                failure = retry_info(state)
+                if failure:
+                    count, reason = failure
+                    item["ai"] = "error"
+                    item["ai_error"] = ERRORS[reason]
+                    if count <= len(RETRY_DELAYS):
+                        item["retry_at"] = row["updated"] + RETRY_DELAYS[count - 1]
+                    if reason in ("dependency", "init"):
+                        queue["ai"]["warning"] = ERRORS[reason]
+
+
+def retry(conn, key):
+    with db.atomic_write(conn):
+        cfg = setting(conn)
+        if not cfg or cfg["target"] != identity(target()) or not next_job(conn, key):
+            return False
+        return bool(conn.execute("""
+            UPDATE screenshot_ai_reviews SET state='queued', updated=?
+            WHERE evidence_id=? AND (state LIKE 'error:%' OR state IN ('offline','unfinished','uncertain'))
+        """, (time.time(), key)).rowcount)
 
 
 def next_job(conn, key=None):
     return conn.execute(evidence._WAITING + """
-        SELECT w.id, w.tab_id, w.row_id, e.image, e.digest, r.token
+        SELECT w.id, w.tab_id, w.row_id, e.image, e.digest, r.token, r.state AS review_state
         FROM waiting w JOIN browser_evidence e ON w.id=e.id
         LEFT JOIN screenshot_ai_reviews r ON r.evidence_id=w.id
-        WHERE ((? IS NULL AND (r.state IS NULL OR r.state IN ('working','offline','duplicate','unmatched','mismatch')
+        WHERE ((? IS NULL AND (r.state IS NULL OR r.state IN ('queued','working','offline','duplicate','unmatched','mismatch')
+            OR (r.state LIKE 'error:1:%' AND r.updated<=?)
+            OR (r.state LIKE 'error:2:%' AND r.updated<=?)
+            OR (r.state LIKE 'error:3:%' AND r.updated<=?)
             OR (r.state IN ('unfinished','uncertain') AND r.token NOT LIKE 'stage2-%'))) OR w.id=?)
-        ORDER BY w.received_at,w.id LIMIT 1""", (time.time()-evidence.IMAGE_TTL,key,key)).fetchone()
+        ORDER BY CASE WHEN r.state='queued' THEN 0 WHEN r.state LIKE 'error:%' THEN 2 ELSE 1 END,
+                 w.received_at,w.id LIMIT 1""", (time.time()-evidence.IMAGE_TTL, key,
+                 *(time.time()-delay for delay in RETRY_DELAYS), key)).fetchone()
 
 
 def approve(conn, job, reviewer):
@@ -167,6 +246,20 @@ def approve(conn, job, reviewer):
     }], screenshot_reviewer=reviewer)
 
 
+def record_failure(job, endpoint, now, exc):
+    previous = retry_info(job["review_state"])
+    count = previous[0] + 1 if previous else 1
+    reason = failure_code(exc)
+    state = f"error:{count}:{reason}"
+    # Raw exceptions can contain prompts, addresses, response bodies or credentials.
+    log.warning("Screenshot review failed | evidence=%s model=%s reason=%s type=%s cause=%s "
+                "attempt=%d retry_seconds=%s elapsed_ms=%d",
+                job["id"], endpoint[1], reason, type(exc).__name__, type(exc.__cause__).__name__,
+                count, RETRY_DELAYS[count-1] if count <= len(RETRY_DELAYS) else "manual",
+                int((time.time()-now)*1000))
+    return state
+
+
 def process_one():
     with db.session() as conn:
         if not setting(conn):
@@ -175,7 +268,7 @@ def process_one():
         with db.atomic_write(conn):
             cfg = setting(conn)
             now = time.time()
-            if cfg["target"] != identity(endpoint) or cfg["retry_after"] > now:
+            if cfg["target"] != identity(endpoint):
                 return False
             if conn.execute("SELECT 1 FROM screenshot_ai_reviews WHERE state='working' AND updated>?", (now-120,)).fetchone():
                 return False
@@ -188,10 +281,8 @@ def process_one():
     # No database connection or writer lock held while the model runs.
     try:
         state = verdict(inspect(endpoint, job["image"]))
-    except json.JSONDecodeError:
-        state = "uncertain"
-    except Exception:
-        state = "offline"
+    except Exception as exc:
+        state = record_failure(job, endpoint, now, exc)
     with db.session() as conn, db.atomic_write(conn):
         if setting(conn)["generation"] != cfg["generation"] or target() != endpoint:
             return False
@@ -209,10 +300,10 @@ def process_one():
                         approve(conn, live, f"ai:{source}:" + ("prepared:" if state == "prepared" else "") + token)
                 except (FileExistsError, ValueError, PermissionError):
                     state = "changed"
-        if state == "offline":
-            conn.execute("UPDATE screenshot_ai_settings SET retry_after=? WHERE id=1", (time.time()+300,))
+                except Exception as exc:
+                    state = record_failure(job, endpoint, now, exc)
         conn.execute("UPDATE screenshot_ai_reviews SET state=?,updated=? WHERE token=?", (state,time.time(),token))
-    return state != "offline"
+    return True
 
 
 def drain():

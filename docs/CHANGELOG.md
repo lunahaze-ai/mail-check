@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.12 — 2026-12-30
+
+Independent screenshot retries
+
+- AI review continues after individual failures. See OCR and model errors and retry a selected screenshot immediately.
+
 ## 5.5.11 — 2026-12-30
 
 New OfferPath wordmark

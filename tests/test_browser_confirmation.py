@@ -162,7 +162,17 @@ def test_one_admin_action_checks_and_approves_screenshot(
         if ai_case == "stop":
             assert not client.get(reviews_path,headers=admin).json()["ai"]["enabled"]
         if ai_case == "offline":
-            assert client.get(reviews_path,headers=admin).json()["ai"]["paused"]
+            status = client.get(reviews_path, headers=admin).json()
+            assert not status["ai"]["paused"]
+            assert status["items"][0]["ai_error"] == "Model timed out."
+            assert status["items"][0]["retry_at"]
+            assert not ai.process_one()
+            retry = reviews_path + "/ai?retry_id=" + waiting["id"]
+            assert client.post(retry, headers=bidder).status_code == 403
+            monkeypatch.setattr(ai, "inspect", lambda *_: {"result":"submitted"})
+            assert client.post(retry, headers=admin).status_code == 200
+            assert application_confirmation.row_checked(conn, tab, row)
+            assert client.post(retry, headers=admin).status_code == 409
         return
     person, = queue["bidders"]
     assert person["name"] == "Current" and person["waiting"] == 1 and person["oldest"] == waiting["received_at"]

@@ -67,3 +67,14 @@ it("puts a screenshot back when the decision was not saved", async () => {
   await screen.findByText(/Acme was not saved. Already reviewed./)
   await waitFor(() => expect(screen.getByText("3 waiting, oldest first")).toBeTruthy())
 })
+
+it("retries only the selected failed screenshot", async () => {
+  Object.assign(items[0], { ai: "error", ai_error: "Model timed out.", retry_at: 2000 })
+  vi.mocked(request).mockImplementation(async (_url, init) => init?.method === "POST" ? { ok: true } : {
+    ai: { enabled: true, available: true, model: "local" }, items, total: items.length, bidders: [],
+  })
+  open()
+  await screen.findByText(/Model timed out/)
+  fireEvent.click(screen.getByRole("button", { name: "Retry now" }))
+  await waitFor(() => expect(posts()).toContain("/api/browser-confirmation/reviews/ai?retry_id=a1"))
+})

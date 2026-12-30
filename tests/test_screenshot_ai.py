@@ -48,3 +48,52 @@ def test_local_ocr_stages(monkeypatch, text, stage):
 
 def test_blank_application():
     assert ai.text_stage("First Name\nLast Name\nPhone\nAddress\nResume\nSubmit") is None
+
+
+def test_ocr_initialization_error(monkeypatch):
+    def missing():
+        raise ImportError("runtime missing")
+    monkeypatch.setattr(ai, "_reader", missing)
+    with pytest.raises(ai.OCRFailure) as error:
+        ai.read_text(b"image")
+    assert ai.failure_code(error.value) == "dependency"
+
+
+def test_failed_first_image_does_not_block_second(monkeypatch, caplog):
+    import sqlite3
+    from contextlib import nullcontext
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE browser_evidence(id TEXT PRIMARY KEY, image TEXT, digest TEXT);
+        INSERT INTO browser_evidence VALUES ('a','first','x'),('b','second','y');
+    """)
+    monkeypatch.setattr(ai.db, "session", lambda: nullcontext(conn))
+    monkeypatch.setattr(ai, "target", lambda: ("server", "vision"))
+    monkeypatch.setattr(ai.evidence, "_WAITING", """
+        WITH waiting AS (SELECT id, 1 AS tab_id, id AS row_id, 1 AS received_at
+                         FROM browser_evidence WHERE ? IS NOT NULL)
+    """)
+    def review(_, image):
+        if image == "first":
+            raise TimeoutError("private-payload")
+        return {"result": "submitted"}
+    accepted = []
+    monkeypatch.setattr(ai, "inspect", review)
+    monkeypatch.setattr(ai, "approve", lambda c, job, user: accepted.append(job["id"]))
+    ai.configure(conn, True, "admin")
+    conn.execute("UPDATE screenshot_ai_settings SET retry_after=9999999999")
+    ai.drain()
+    assert accepted == ["b"]
+    assert "reason=timeout" in caplog.text and "private-payload" not in caplog.text
+    for delay in ai.RETRY_DELAYS:
+        assert not ai.process_one()
+        conn.execute("UPDATE screenshot_ai_reviews SET updated=updated-? WHERE evidence_id='a'", (delay+1,))
+        assert ai.process_one()
+    conn.execute("UPDATE screenshot_ai_reviews SET updated=0")
+    assert not ai.process_one()
+    assert ai.retry(conn, "a")
+    assert not ai.retry(conn, "a")
+    assert ai.process_one()
+    assert accepted == ["b"]
+    conn.close()

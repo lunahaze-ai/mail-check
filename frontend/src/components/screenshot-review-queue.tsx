@@ -12,11 +12,13 @@ import "./screenshot-review-queue.css"
 
 type Item = {
   ai?: string
+  ai_error?: string
+  retry_at?: number
   id: string; tab_id: number; row_id: string; bidder_id: number; received_at: number
   account: string; company: string; role: string; job_url: string | null; job_host: string; page_host: string; email: boolean
 }
 type Person = { id: number; name: string; removed: boolean; waiting: number; oldest: number | null; approved_today: number; rejected_today: number }
-type Queue = { ai?: { enabled: boolean; available: boolean; paused: boolean; model: string }; total: number; items: Item[]; bidders: Person[] }
+type Queue = { ai?: { enabled: boolean; available: boolean; warning?: string; model: string }; total: number; items: Item[]; bidders: Person[] }
 
 const image = (item: Item) => ({
   queryKey: ["screenshot-image", getWorkspaceIdentity(), item.id],
@@ -36,6 +38,18 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
   })
   const ai = queue.data?.ai
   const [savingAI, setSavingAI] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const retryAI = async (id: string) => {
+    setRetrying(true)
+    try {
+      await request("/api/browser-confirmation/reviews/ai?retry_id=" + encodeURIComponent(id), { method: "POST" })
+    } catch {
+      toast("Could not queue this screenshot. Check its review status.", "error")
+    } finally {
+      await queue.refetch()
+      setRetrying(false)
+    }
+  }
   const toggleAI = async () => {
     setSavingAI(true)
     try {
@@ -122,7 +136,7 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
           <label><input type="checkbox" checked={ai.enabled} disabled={savingAI || !ai.available}
             onChange={() => void toggleAI()} /> Auto-approve with AI</label>
           <small aria-live="polite">{!ai.available ? "Set up a model in Settings."
-            : ai.paused ? "Model unavailable. Retrying in 5 minutes."
+            : ai.warning ? ai.warning
             : ai.enabled ? `${ai.model} · Filled applications and final reviews count as proof of work.`
             : `Send pending and new screenshots for all bidders to ${ai.model}. Approves filled applications, final reviews and submission confirmations. Unclear cases stay here.`}</small>
         </div>}
@@ -157,8 +171,17 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
               <dl><div><dt>Bidder</dt><dd>{names.get(current.bidder_id)}</dd></div><div><dt>Account</dt><dd>{current.account}</dd></div>
                 <div><dt>Sent</dt><dd>{timeAgo(new Date(current.received_at * 1000), now)}</dd></div></dl>
               <div className="review-facts">
-                {current.ai && <span>{current.ai === "working" ? "AI reviewing…" : current.ai === "offline" ? "AI unavailable"
-                  : current.ai === "unfinished" ? "Application unfinished" : "Needs manual review"}</span>}
+                {current.ai && <span aria-live="polite" data-tone={current.ai_error ? "check" : undefined}>
+                  {current.ai === "working" ? "AI reviewing…" : current.ai === "queued" ? "Retry queued"
+                    : current.ai_error ? current.ai_error + (current.retry_at
+                      ? " Next retry at " + new Date(current.retry_at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                      : " Automatic retries exhausted.")
+                    : current.ai === "unfinished" ? "Application unfinished" : "Needs manual review"}
+                </span>}
+                {ai?.enabled && current.ai && ["error", "offline", "unfinished", "uncertain"].includes(current.ai) &&
+                  <button type="button" disabled={retrying || savingAI} onClick={() => void retryAI(current.id)}>
+                    {retrying ? "Queuing…" : "Retry now"}
+                  </button>}
                 {current.email && <span data-tone="good"><MailCheck size={14} aria-hidden="true" />Confirmation email received</span>}
                 {current.page_host && current.job_host && current.page_host !== current.job_host && <span data-tone="check"><TriangleAlert size={14} aria-hidden="true" />Taken on {current.page_host}, job is on {current.job_host}</span>}
                 {current.job_url && <a href={current.job_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" />Open job</a>}

@@ -306,11 +306,15 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
             return JSONResponse(queue, headers={"Cache-Control": "private, no-store"})
 
     @router.post("/api/browser-confirmation/reviews/ai")
-    def ai_review(req: Request, tasks: BackgroundTasks, enabled: bool | None = None):
+    def ai_review(req: Request, tasks: BackgroundTasks, enabled: bool | None = None, retry_id: str | None = None):
         admin(req)
         operator = req.headers.get("x-offerpath-operator") if gateway_managed else "admin:standalone"
         if not operator:
             raise HTTPException(403, "Reviewer identity is required.")
+        if retry_id is not None:
+            with db.session() as conn:
+                if enabled is not None or not screenshot_ai.retry(conn, retry_id):
+                    raise HTTPException(409, "Screenshot is no longer available for AI retry.")
         if enabled is not None:
             with db.session() as conn:
                 try:

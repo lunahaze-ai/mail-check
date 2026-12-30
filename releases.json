@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.12",
+    "date": "2026-12-30",
+    "title": "Independent screenshot retries",
+    "changes": [
+      "AI review continues after individual failures. See OCR and model errors and retry a selected screenshot immediately."
+    ]
+  },
+  {
     "version": "5.5.11",
     "date": "2026-12-30",
     "title": "New OfferPath wordmark",
