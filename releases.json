@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.13",
+    "date": "2026-12-30",
+    "title": "Automatic server dependency checks",
+    "changes": [
+      "Start and restart check the Windows server environment, install missing dependencies and verify local screenshot OCR before launching."
+    ]
+  },
+  {
     "version": "5.5.12",
     "date": "2026-12-30",
     "title": "Independent screenshot retries",

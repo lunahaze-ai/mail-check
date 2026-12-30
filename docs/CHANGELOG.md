@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.13 — 2026-12-30
+
+Automatic server dependency checks
+
+- Start and restart check the Windows server environment, install missing dependencies and verify local screenshot OCR before launching.
+
 ## 5.5.12 — 2026-12-30
 
 Independent screenshot retries
