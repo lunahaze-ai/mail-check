@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.4 — 2026-12-29
+
+Readable server terminal
+
+- The server window now summarizes background work, highlights failures and groups repeated messages. Full diagnostics remain in the log files.
+
 ## 5.5.3 — 2026-12-29
 
 Newest mail first in Inbox

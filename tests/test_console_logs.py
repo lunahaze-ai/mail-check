@@ -185,3 +185,39 @@ def test_no_color_when_disabled_or_not_a_terminal(monkeypatch):
     monkeypatch.setenv("OFFERPATH_COLOR", "always")
     assert colors.paint("text", "error").startswith("\x1b[")
     monkeypatch.setattr(colors, "_enabled", None)
+
+
+def test_readable_server_window(tmp_path, monkeypatch):
+    from mailcheck import console_colors, terminal
+    monkeypatch.setattr(console_colors, "_enabled", False)
+    tick = [0.0]
+    f, out = follower(tmp_path, readable=True, clock=lambda: tick[0])
+    f.tick()
+    log = tmp_path / "shared-job-model-1.log"
+    failure = (f"{STAMP} WARNING mailcheck.shared.runtime: Shared operation failed: workspace=team "
+               "account=4 kind=classify attempt=2 error=ReadTimeout job_id=private worker=x raised_at=x.py:12\n")
+    append(log, failure * 3 + "Traceback (most recent call last):\n  File abc.py\nValueError: invalid data\n")
+    f.tick()
+    assert "ERROR" in out[0] and "Model #1" in out[0]
+    assert "Classification failed on attempt 2 (ReadTimeout)" in out[0]
+    assert "account 4" in out[0] and "private" not in out[0]
+    assert "ValueError: invalid data" in out[-1]
+    assert "private" in log.read_text()
+    tick[0] = 11
+    f.tick()
+    assert "2 repeated" in out[-1]
+    ready = logging.LogRecord("app", logging.INFO, "", 0, "Origin local HTTP health check is ready.", (), None)
+    assert "OK" in terminal.ServerFormatter().format(ready)
+    assert "WARN" in terminal.worker_line("origin-server", "WARNING:  Network unreachable (DNS)", "warning")
+
+
+def test_terminal_job_summary(tmp_path):
+    from mailcheck.terminal import activity
+    path = tmp_path / "metrics.json"
+    assert activity(path, 42) is None
+    path.write_text("broken")
+    assert activity(path, 42) is None
+    path.write_text('{"minutes":{"42":{"mail":{"completed":8},"classify":{"retry_or_failed":2,"deferred_busy":1}}}}')
+    line = activity(path, 42)
+    assert "Mail 8" in line and "2 failed attempts" in line and "WARN" in line
+    assert activity(path, 43) is None

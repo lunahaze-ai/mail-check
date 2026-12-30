@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .console_colors import kind_for, paint
+from .terminal import activity, worker_line
 
 LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40, "critical": 50}
 # "2026-11-21 04:59:39,607 WARNING name: ..." (our format) or "WARNING:  ..." (uvicorn).
@@ -45,7 +46,11 @@ class _Tracked:
 class ConsoleLogFollower:
     def __init__(self, folder: Path, *, level: str = "warning", exclude: set[str] | None = None,
                  write: Callable[[str], None] | None = None, burst: int = 60, window: float = 10.0,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, readable: bool = False):
+        self.readable = readable
+        self._seen = set()
+        self._repeats = 0
+        self._minute = int(time.time() // 60) - 1
         self.folder = Path(folder)
         self.level = LEVELS.get(level.strip().lower()) if level.strip().lower() != "off" else None
         self.exclude = exclude or set()
@@ -67,14 +72,30 @@ class ConsoleLogFollower:
         if now - self._window_start >= self._window:
             self._flush_hidden()
             self._window_start, self._printed = now, 0
+        if self.readable:
+            formatted = worker_line(name, line, kind)
+            if not formatted:
+                return
+            signature = formatted[8:]
+            if signature in self._seen:
+                self._repeats += 1
+                return
         if self._printed >= self._burst:
             self._hidden += 1
             return
         self._printed += 1
+        if self.readable:
+            self._seen.add(signature)
+            self._write(formatted)
+            return
         text = line if len(line) <= MAX_LINE else line[:MAX_LINE] + " ..."
         self._write(f"{paint(f'[{name}]', 'label')} {paint(text, kind)}")
 
     def _flush_hidden(self) -> None:
+        self._seen.clear()
+        if self._repeats:
+            self._write(paint(f"          + {self._repeats} repeated messages. Details in worker logs.", "debug"))
+            self._repeats = 0
         if self._hidden:
             self._write(paint(f"[logs] ... {self._hidden} more lines hidden to keep this window readable. See the files in {self.folder}", "warning"))
             self._hidden = 0
@@ -138,6 +159,15 @@ class ConsoleLogFollower:
         now = self._clock()
         if now - self._window_start >= self._window:
             self._flush_hidden()
+            self._window_start, self._printed = now, 0
+        if self.readable and self.level <= LEVELS["warning"]:
+            # Allow the telemetry writer's ten-second flush to finish.
+            minute = int((time.time() - 15) // 60) - 1
+            if minute > self._minute:
+                self._minute = minute
+                summary = activity(self.folder.parent / "shared-runtime" / "metrics.json", minute)
+                if summary:
+                    self._write(summary)
 
     def _run(self) -> None:
         while not self._stop.wait(1.0):
@@ -150,7 +180,11 @@ class ConsoleLogFollower:
         if not self.enabled or self._thread:
             return
         self.tick()  # remember where every log ends right now
-        self._write(paint(f"Warnings and errors from every server process appear here. Full logs: {self.folder}", "info"))
+        if self.readable:
+            self._write(paint(f"OfferPath  |  Local time  |  Full logs: {self.folder}", "info"))
+            self._write("TIME      STATUS    SERVICE         MESSAGE")
+        else:
+            self._write(paint(f"Full logs: {self.folder}", "info"))
         self._thread = threading.Thread(target=self._run, name="console-log-follower", daemon=True)
         self._thread.start()
 

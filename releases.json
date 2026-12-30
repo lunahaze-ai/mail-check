@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.4",
+    "date": "2026-12-29",
+    "title": "Readable server terminal",
+    "changes": [
+      "The server window now summarizes background work, highlights failures and groups repeated messages. Full diagnostics remain in the log files."
+    ]
+  },
+  {
     "version": "5.5.3",
     "date": "2026-12-29",
     "title": "Newest mail first in Inbox",

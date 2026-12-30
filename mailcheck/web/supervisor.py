@@ -229,10 +229,15 @@ def main():
     logger=logging.getLogger('offerpath.origin');logger.setLevel(logging.INFO)
     formatter=logging.Formatter('%(asctime)s %(levelname)s %(message)s')
     from ..console_colors import ColorFormatter
-    console=logging.StreamHandler();console.setFormatter(ColorFormatter('%(asctime)s %(levelname)s %(message)s'));logger.addHandler(console)
+    from ..terminal import ServerFormatter
+    readable = os.environ.get("OFFERPATH_CONSOLE_FORMAT", "summary").strip().lower() != "raw"
+    console = logging.StreamHandler()
+    console.setFormatter(ServerFormatter() if readable else ColorFormatter('%(asctime)s %(levelname)s %(message)s'))
+    logger.addHandler(console)
     file=RotatingFileHandler(folder/'origin-supervisor.log',maxBytes=1024*1024,backupCount=2,encoding='utf-8')
     file.setFormatter(formatter);logger.addHandler(file)
-    print(f'Origin recovery log: {file.baseFilename}',flush=True)
+    if not readable or os.environ.get('OFFERPATH_CONSOLE_LOG','').lower() == 'off':
+        print(f'Origin recovery log: {file.baseFilename}',flush=True)
     # Never attach a watchdog to, or stop, an instance launched elsewhere.
     if origin_state(options.host,options.port) in ('ready','busy'):
         logger.error('An HTTP origin is already running on this port. Keep its terminal open; no second server was started.')
@@ -241,7 +246,7 @@ def main():
 
     def run_supervised(*extra):
         # Workers have no console; show their warnings and errors in this window.
-        follower=ConsoleLogFollower(folder,level=os.environ.get('OFFERPATH_CONSOLE_LOG','warning'),exclude={'origin-supervisor.log'})
+        follower=ConsoleLogFollower(folder,level=os.environ.get('OFFERPATH_CONSOLE_LOG','warning'),exclude={'origin-supervisor.log'},readable=readable)
         follower.start()
         try:return supervise(command, options.host, options.port, logger, *extra, output_path=folder/'origin-server.log')
         finally:follower.stop()
