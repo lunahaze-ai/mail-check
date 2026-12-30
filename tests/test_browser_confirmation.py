@@ -399,3 +399,24 @@ def test_unavailable_evidence_allows_recapture(records, monkeypatch, expired):
     assert replacement["attempt"] != attempt["attempt"]
     assert application_confirmation.upload(conn, replacement["attempt"], 1, replacement["grant"],
         uuid.uuid4().hex, png(), url) == {"decision":"pending"}
+
+
+def test_bidder_todo_newest_links_first_across_batch_boundaries(records):
+    conn, account, tab, job, _ = records
+    conn.execute("""INSERT INTO bidder_assignments(bidder_id,account_id,account_label,start_date)
+        VALUES(1,?,'personal','2020-01-01')""", (account,))
+    conn.commit()
+    rows = [job(f"Company {i}", "Engineer", f"https://example.org/jobs/{i}",
+                day=payments.today().isoformat()) for i in range(5)]
+    now = time.time()
+    for row, age in zip(rows, (0, 120, 60, 60, 60)):
+        conn.execute("UPDATE native_rows SET link_updated_at=? WHERE id=?", (now-age, row))
+    conn.commit()
+    cursor = {}
+    seen = []
+    for _ in range(3):
+        page = application_confirmation.todo(conn, 1, tab, limit=2, **cursor)
+        seen.extend(item["row_id"] for item in page["jobs"])
+        cursor = page["next"]
+    assert cursor is None
+    assert seen == [rows[0], rows[4], rows[3], rows[2], rows[1]]

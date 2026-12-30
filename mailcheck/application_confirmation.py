@@ -157,8 +157,8 @@ def todo(conn, bidder_id, tab_id=None, before=None, position=None, limit=50):
         WHERE r.tab_id=? AND r.created_at>? AND trim(l.value)!=''
         AND NOT EXISTS(SELECT 1 FROM native_columns c JOIN native_cells v ON v.column_id=c.id
             WHERE c.tab_id=r.tab_id AND c.kind='check' AND v.row_id=r.id AND v.value='true')
-        AND (? IS NULL OR sort_at<? OR (sort_at=? AND r.position>?))
-        ORDER BY sort_at DESC,r.position LIMIT ?""",
+        AND (? IS NULL OR sort_at<? OR (sort_at=? AND r.position<?))
+        ORDER BY sort_at DESC,r.position DESC LIMIT ?""",
         (bidder_id, tab["account_id"], selected, time.time()-native_sourcing.LIFETIME_SECONDS,
          before, before, before, position, limit + 1)).fetchall()
     jobs = []

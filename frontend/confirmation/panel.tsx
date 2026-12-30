@@ -508,6 +508,7 @@ export function Panel() {
         <div className="confirmation-queue-controls">
           <div className="confirmation-queue-heading">
             <h1>To do</h1>
+            <small className="confirmation-job-status" style={{marginRight:"auto"}}>Newest first</small>
             {status.url && <Button size="sm" variant="ghost" disabled={busy || switchingTabs} onClick={() => void act("focus-current")}>
               Current application
             </Button>}

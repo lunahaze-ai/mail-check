@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.8.1",
+    "date": "2026-12-30",
+    "title": "Newest jobs first in bidder To do",
+    "changes": [
+      "The bidder extension shows the latest links first, including the last rows added in a batch, across all pages."
+    ]
+  },
+  {
     "version": "5.8.0",
     "date": "2026-12-30",
     "title": "Bidder extension update notices",

@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.8.1 — 2026-12-30
+
+Newest jobs first in bidder To do
+
+- The bidder extension shows the latest links first, including the last rows added in a batch, across all pages.
+
 ## 5.8.0 — 2026-12-30
 
 Bidder extension update notices
