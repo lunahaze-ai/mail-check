@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.3",
+    "date": "2026-12-29",
+    "title": "Newest mail first in Inbox",
+    "changes": [
+      "Admin Inbox shows mail across categories and dates in one timeline, with controls for older messages. Queue keeps its priority groups."
+    ]
+  },
+  {
     "version": "5.5.2",
     "date": "2026-12-29",
     "title": "Current bidders on profile charts",

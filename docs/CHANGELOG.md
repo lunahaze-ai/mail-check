@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.3 — 2026-12-29
+
+Newest mail first in Inbox
+
+- Admin Inbox shows mail across categories and dates in one timeline, with controls for older messages. Queue keeps its priority groups.
+
 ## 5.5.2 — 2026-12-29
 
 Current bidders on profile charts

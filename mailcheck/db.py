@@ -1075,6 +1075,10 @@ APPLICATION_MATCHED_SQL = """(c.category='application_ack' AND EXISTS (
 )) AS application_matched"""
 
 
+def _classification_join(include_pending):
+    return " LEFT " + LATEST_CLASSIFICATION if include_pending else LATEST_CLASSIFICATION
+
+
 def query_triaged(
     conn: sqlite3.Connection,
     *,
@@ -1083,6 +1087,8 @@ def query_triaged(
     since_iso: str | None = None,
     handled: bool | None = None,
     limit: int = 500,
+    inbox: bool = False,
+    offset: int = 0,
     search: str | None = None,
     bidder_id: int | None = None,
 ) -> list[sqlite3.Row]:
@@ -1098,7 +1104,7 @@ def query_triaged(
     sql = (
         """
         SELECT m.id AS pk, m.message_id, m.subject, m.from_addr, m.from_name,
-               m.date_utc, m.snippet, m.provider_url, m.handled_at,
+               m.date_utc, m.fetched_at, m.snippet, m.provider_url, m.handled_at,
                a.label AS account_label, a.email AS account_email, a.provider, a.imap_host,
                c.category, c.confidence, c.company, c.role, c.deadline,
                c.action_required, c.summary, c.source, c.retryable, c.created_at,
@@ -1106,7 +1112,7 @@ def query_triaged(
         FROM messages m
         JOIN accounts a ON a.id = m.account_id
         """
-        + LATEST_CLASSIFICATION
+        + _classification_join(inbox)
         + " WHERE 1 = 1"
     )
     params: list = []
@@ -1118,7 +1124,8 @@ def query_triaged(
     sql += search_sql
     params.extend(search_params)
     if categories:
-        sql += f" AND c.category IN ({','.join('?' * len(categories))})"
+        field = "COALESCE(c.category,'unclassified')" if inbox else "c.category"
+        sql += f" AND {field} IN ({','.join('?' * len(categories))})"
         params += categories
     if account_label:
         sql += " AND a.label = ?"
@@ -1134,7 +1141,11 @@ def query_triaged(
     # The bidder Inbox is one timeline: always newest received first.
     sql += f" ORDER BY m.handled_at DESC, {RECEIVED} DESC LIMIT ?" if handled and bidder_id is None and not search else \
            f" ORDER BY {RECEIVED} DESC, m.id DESC LIMIT ?"
-    params.append(limit)
+    if inbox:
+        sql += " OFFSET ?"
+        params.extend((limit, offset))
+    else:
+        params.append(limit)
     return list(conn.execute(sql, params))
 
 
@@ -1156,7 +1167,7 @@ def last_handled(conn: sqlite3.Connection) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def get_triaged(conn: sqlite3.Connection, pk: int) -> sqlite3.Row | None:
+def get_triaged(conn: sqlite3.Connection, pk: int, *, include_pending=False) -> sqlite3.Row | None:
     """One message with its latest classification, body included.
 
     The list query deliberately leaves ``body_text`` out, because 500 full
@@ -1175,7 +1186,7 @@ def get_triaged(conn: sqlite3.Connection, pk: int) -> sqlite3.Row | None:
         FROM messages m
         JOIN accounts a ON a.id = m.account_id
         """
-        + LATEST_CLASSIFICATION
+        + _classification_join(include_pending)
         + " WHERE m.id = ?",
         (pk,),
     ).fetchone()
@@ -1190,6 +1201,7 @@ def triage_counts(
     bidder_id: int | None = None,
     handled: bool | None = None,
     after_pk: int | None = None,
+    include_pending: bool = False,
 ) -> tuple[dict[str, int], dict[str, int]]:
     """Headline numbers for the action queue: actionable, informational, done.
 
@@ -1209,7 +1221,7 @@ def triage_counts(
         FROM messages m
         JOIN accounts a ON a.id = m.account_id
         """
-        + LATEST_CLASSIFICATION
+        + _classification_join(include_pending)
         + " WHERE 1 = 1"
     )
     params: list = []
@@ -1235,7 +1247,7 @@ def triage_counts(
     categories: dict[str, int] = {}
     actionable = informational = done = 0
     for row in conn.execute(sql, params):
-        category = row["category"]
+        category = row["category"] or "unclassified"
         if handled is None or bool(row["done"]) == handled:
             categories[category] = categories.get(category, 0) + row["n"]
         if row["done"]:

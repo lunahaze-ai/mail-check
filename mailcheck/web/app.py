@@ -1724,14 +1724,16 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
 
     @app.get("/api/triage", response_model=TriageResponse)
     def api_triage(request: Request, view: str = "queue", category: str | None = None,
-                   account: str | None = None, days: int | None = None, q: str = Query(default="", max_length=200), live: bool = False):
+                   account: str | None = None, days: int | None = None, q: str = Query(default="", max_length=200), live: bool = False,
+                   offset: int = Query(default=0, ge=0, le=2147483647)):
         """Read the same bounded, body-free rows as the original console."""
         from .. import mail_threads
 
         if view not in ("queue", "all", "completed"):
             return _err("Unknown mail view.")
         q = q.strip()
-        days = (-1 if q else 30) if days is None else days
+        inbox = view == "all" and request.state.role == "admin"
+        days = (-1 if q or inbox else 30) if days is None else days
         if days not in (-1, 0, 1, 2, 3, 7, 14, 30, 90):
             return _err("Choose a supported time range.")
         now = datetime.now(timezone.utc)
@@ -1754,13 +1756,13 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
                 account_label=account,
                 since_iso=since,
                 handled=handled,
-                limit=500,
+                limit=500, inbox=inbox, offset=offset,
                 search=q,
                 bidder_id=viewer,
             ) if viewer or view != "queue" or not category or category in ACTIONABLE_CATEGORIES else []
             marked = mail_threads.marked_messages(conn, [row["pk"] for row in rows], include_sent=not viewer)
             counts, summary = db.triage_counts(conn, since_iso=since, account_label=account,
-                                        handled=handled, search=q,bidder_id=viewer)
+                                        handled=handled, search=q,bidder_id=viewer, include_pending=inbox)
             if view == "queue" and not viewer:
                 counts = {name: count for name, count in counts.items() if is_queue_category(name)}
             if viewer:
@@ -1793,7 +1795,7 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
             "check_schedule": schedule,
             "view": view,
             "groups": ([{"tier": "all", "label": "Search results" if q else "Inbox", "items": timeline}] if timeline else [])
-                      if viewer or q else
+                      if viewer or q or inbox else
                       [{"tier": tier, "label": TIER_META[tier][0],
                         "items": grouped[tier]} for tier in TIER_ORDER if grouped[tier]],
             "summary": summary,
@@ -1802,7 +1804,7 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
             "selected_account": account,
             "selected_category": category,
             "days": days,
-            "total": (counts.get(category, 0) if category else sum(counts.values())) if q else len(rows),
+            "total": (counts.get(category, 0) if category else sum(counts.values())) if q or inbox else len(rows),
         }
 
     @app.get("/api/messages/{pk}", response_model=ReaderResponse)
@@ -1815,7 +1817,7 @@ def create_app(*, allowed_hosts: list[str] | None = None, secure_cookies: bool =
             conn.execute('PRAGMA query_only=ON')
             conn.execute('BEGIN')
             if viewer and not bidder_message_allowed(conn,viewer,pk):return _err('No such message.',404)
-            row = db.get_triaged(conn, pk)
+            row = db.get_triaged(conn, pk, include_pending=request.state.role == "admin")
             if not row:
                 return _err("No such message.", 404)
             body_html = bodyhtml.render_body(row["body_text"])
@@ -2912,8 +2914,11 @@ def _decorate(row) -> dict:
     formatted once, by one piece of code, however it reaches the page.
     """
     item = dict(row)
-    item["tier"] = tier_of(row["category"])
-    item["category_label"] = label_of(row["category"])
+    if not item["category"]:
+        item.update(category="unclassified", confidence=0, action_required=False,
+                    summary="", source="pending", retryable=False)
+    item["tier"] = tier_of(item["category"])
+    item["category_label"] = label_of(item["category"])
     item["date_estimated"] = not bool(row["date_utc"])
     item["date_display"] = _fmt_date(row["date_utc"] or item.get("fetched_at"))
     item["deadline_display"] = _fmt_deadline(row["deadline"])

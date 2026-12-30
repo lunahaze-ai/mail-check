@@ -395,6 +395,27 @@ class FrontendApiTests(unittest.TestCase):
         recent = self.client.get("/api/triage", params={"view": "all", "q": "ray", "days": 30})
         self.assertEqual(recent.json()["total"], 0)
 
+    def test_admin_inbox_one_timeline_including_unclassified_and_completed(self):
+        old = self.add_message("old-invite")
+        done = self.add_message("done", category="rejection", done=True)
+        pending = self.add_message("pending")
+        self.conn.execute("DELETE FROM classifications WHERE message_pk=?", (pending,))
+        self.conn.execute("UPDATE messages SET date_utc='2020-01-01T00:00:00' WHERE id=?", (old,))
+        self.conn.execute("UPDATE messages SET date_utc='2025-01-01T00:00:00' WHERE id IN (?,?)", (done,pending))
+        self.conn.commit()
+        inbox = self.client.get("/api/triage?view=all").json()
+        self.assertEqual(inbox["days"], -1)
+        self.assertEqual(inbox["total"], 3)
+        group, = inbox["groups"]
+        self.assertEqual(group["tier"], "all")
+        self.assertEqual([item["pk"] for item in group["items"]], [pending,done,old])
+        self.assertEqual(group["items"][0]["category"], "unclassified")
+        self.assertEqual(self.client.get(f"/api/messages/{pending}").status_code, 200)
+        page = self.client.get("/api/triage?view=all&offset=2").json()
+        self.assertEqual([item["pk"] for item in page["groups"][0]["items"]], [old])
+        filtered = self.client.get("/api/triage?view=all&category=unclassified").json()
+        self.assertEqual(filtered["total"], 1)
+
     def test_triage_filters_views_and_keeps_message_bodies_out_of_rows(self):
         active = self.add_message("active")
         self.add_message("finished", done=True)

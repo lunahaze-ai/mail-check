@@ -41,6 +41,15 @@ function renderWithReader(message: Message, readOnly = false) {
   return render(<QueryClientProvider client={queryClient}><ToastProvider><Reader message={message} mobile onBack={() => undefined} onDone={() => undefined} busy={false} canRetry readOnly={readOnly} /></ToastProvider></QueryClientProvider>)
 }
 
+it("opens admin Inbox across categories and dates without tier headings", async () => {
+  window.history.replaceState({}, "", "/?category=interview_invite")
+  renderPage()
+  fireEvent.click(await screen.findByRole("tab", { name: "Inbox" }))
+  await waitFor(() => expect(requests.some(url => url.includes("view=all") && url.includes("days=-1") && !url.includes("category="))).toBe(true))
+  await screen.findAllByRole("option")
+  expect(screen.getByRole("listbox").querySelector(".tier-label")).toBeNull()
+})
+
 it('navigates mail view tabs with arrows and exposes filter expansion', async () => {
   renderPage()
   const queue = await screen.findByRole('tab', {name: /^Queue/})
