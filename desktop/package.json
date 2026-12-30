@@ -1,7 +1,7 @@
 {
   "name": "offerpath-desktop",
   "productName": "OfferPath",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "OfferPath desktop app: opens the OfferPath web workspace in its own window.",
   "main": "main.js",
   "private": true,
@@ -23,13 +23,13 @@
     "appId": "bid.offerpath.desktop",
     "productName": "OfferPath",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "badge.js", "updater.js", "window.js", "menu.js", "context-menu.js", "preload.js", "titlebar/**/*", "mini/**/*", "build/icon.png", "package.json"],
+    "files": ["main.js", "badge.js", "updater.js", "window.js", "menu.js", "context-menu.js", "preload.js", "titlebar/**/*", "mini/**/*", "build/icon.png", "build/icon.ico", "package.json"],
     "artifactName": "OfferPath-Setup-${version}.${ext}",
     "publish": [{
       "provider": "generic",
       "url": "https://github.com/lunahaze-ai/mail-check/releases/latest/download"
     }],
-    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "win": { "target": "nsis", "icon": "build/icon.ico" },
     "nsis": {
       "oneClick": false,
       "perMachine": false,

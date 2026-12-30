@@ -69,7 +69,7 @@ function createWindow() {
   let commands = []
   const frame = createFrame({
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-    icon: path.join(__dirname, "build", "icon.png"), pagePreload: path.join(__dirname, "preload.js"),
+    icon: path.join(__dirname, "build", process.platform === "win32" ? "icon.ico" : "icon.png"), pagePreload: path.join(__dirname, "preload.js"),
     onCommand: (id) => run(commands, id),
     onReady: () => { if (!win.isDestroyed() && !win.isVisible() && !(startHidden && mini && mini.enabled())) { win.show(); page.focus() } },
   })
