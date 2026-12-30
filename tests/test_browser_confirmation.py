@@ -35,12 +35,13 @@ def chromium_webp():
     return base64.b64encode(b"RIFF" + struct.pack("<I", len(extended)) + extended).decode()
 
 
-@pytest.mark.parametrize(("email_first", "completed_by_platform", "screenshot_only", "via_dialog"), [
-    (True, False, False, False), (False, False, False, False), (False, True, False, True),
-    (False, False, True, False), (False, False, True, True),
+@pytest.mark.parametrize(("email_first", "completed_by_platform", "screenshot_only", "via_dialog", "ai_case"), [
+    (True, False, False, False, ""), (False, False, False, False, ""), (False, True, False, True, ""),
+    (False, False, True, False, ""), (False, False, True, True, ""),
+    *((case not in ("generic","unfinished"), False, False, False, case) for case in ("approve","offline","human","stop","generic","unfinished","upload")),
 ])
 def test_one_admin_action_checks_and_approves_screenshot(
-    records, tmp_path, monkeypatch, email_first, completed_by_platform, screenshot_only, via_dialog,
+    records, tmp_path, monkeypatch, ai_case, email_first, completed_by_platform, screenshot_only, via_dialog,
 ):
     conn, account, tab, job, receipt = records
     url = "https://job-boards.greenhouse.io/acme/jobs/12345"
@@ -92,6 +93,14 @@ def test_one_admin_action_checks_and_approves_screenshot(
     encoded = png() if email_first else chromium_webp()
     upload = {"grant": context["grant"], "image": encoded, "operation": operation, "page": capture_page}
     assert client.post(attempt + "/upload", headers=bidder, json={**upload, "page":url + "0"}).status_code == 422
+    if ai_case == "upload":
+        from mailcheck import screenshot_ai as ai
+        monkeypatch.setattr(ai, "target", lambda: ("http://localhost:11434","vision"))
+        monkeypatch.setattr(ai, "inspect", lambda *_: {"result":"submitted"})
+        assert client.post("/api/browser-confirmation/reviews/ai?enabled=true",headers=admin).status_code == 200
+        assert client.post(attempt + "/upload",headers=bidder,json=upload).status_code == 200
+        assert application_confirmation.row_checked(conn,tab,row)
+        return
     for _ in range(2):
         assert client.post(attempt + "/upload", headers=bidder, json=upload).json() == {"decision":"pending"}
     assert client.get(counts_path, headers=admin).json() == {
@@ -113,6 +122,38 @@ def test_one_admin_action_checks_and_approves_screenshot(
     waiting, = queue["items"]
     assert (waiting["id"], waiting["tab_id"], waiting["row_id"], waiting["company"], waiting["role"], waiting["account"]) == (
         uuid.UUID(operation).hex, tab, row, "Acme", "Engineer", "personal")
+    if ai_case:
+        from mailcheck import screenshot_ai as ai
+        monkeypatch.setattr(ai, "target", lambda: ("http://localhost:11434","vision"))
+        api = reviews_path + "/ai?enabled=true"
+        assert client.post(api, headers=bidder).status_code == 403
+        calls = []
+        def inspect(endpoint, image):
+            calls.append(len(image))
+            if ai_case == "offline":
+                raise TimeoutError
+            if ai_case == "stop":
+                with db.session() as other:
+                    ai.configure(other, False, "admin:7")
+            if ai_case == "human":
+                with db.session() as other, db.atomic_write(other):
+                    other.execute("UPDATE browser_evidence SET decision='rejected' WHERE id=?", (waiting["id"],))
+            return {"result":"unfinished" if ai_case == "unfinished" else "submitted"}
+        monkeypatch.setattr(ai,"inspect", inspect)
+        assert client.post(api, headers=admin).status_code == 200
+        assert len(calls) == 1
+        record = application_confirmation.review_record(conn,tab,waiting["id"])
+        assert record["decision"] == {"approve":"accepted","generic":"accepted","human":"rejected"}.get(ai_case,"pending")
+        assert bool(application_confirmation.row_checked(conn,tab,row)) == (ai_case in ("approve","generic"))
+        if ai_case == "unfinished":
+            assert client.get(reviews_path,headers=admin).json()["items"][0]["ai"] == "unfinished"
+        if ai_case in ("approve","generic"):
+            assert record["reviewer"].startswith("ai:vision:")
+        if ai_case == "stop":
+            assert not client.get(reviews_path,headers=admin).json()["ai"]["enabled"]
+        if ai_case == "offline":
+            assert client.get(reviews_path,headers=admin).json()["ai"]["paused"]
+        return
     person, = queue["bidders"]
     assert person["name"] == "Current" and person["waiting"] == 1 and person["oldest"] == waiting["received_at"]
     private = client.get(reviews_path + "?details=false", headers=admin).json()

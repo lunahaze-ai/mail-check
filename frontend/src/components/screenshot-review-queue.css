@@ -4,6 +4,9 @@
   gap:0; padding:0; overflow:hidden;
 }
 :root body .review-queue > .dialog-close { position:absolute; z-index:2; inset:12px 12px auto auto; width:32px; height:32px; margin:0; box-shadow:none; }
+.review-ai { margin-top:10px; font-size:13px; }
+.review-ai label { display:flex; align-items:center; gap:6px; font-weight:600; }
+.review-ai small { display:block; margin-top:4px; line-height:1.4; overflow-wrap:anywhere; }
 .review-queue-head { padding:16px 16px 12px; border-inline-end:1px solid var(--ui-hairline); }
 .review-queue-head > h2 { margin:0; font-size:17px; line-height:22px; }
 .review-queue-head > p { margin:2px 0 0; font-size:12.5px; }

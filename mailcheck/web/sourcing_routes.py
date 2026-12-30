@@ -4,10 +4,10 @@ from typing import Annotated, Literal
 import sqlite3
 import uuid
 from datetime import date
-from fastapi import APIRouter, Request, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Request, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
-from .. import account_profiles, db, native_sourcing as sheets, sourcing_csv, payments
+from .. import screenshot_ai, account_profiles, db, native_sourcing as sheets, sourcing_csv, payments
 
 Text = Annotated[str, Field(max_length=50_000)]
 Key = Annotated[str, Field(min_length=1, max_length=64)]
@@ -300,7 +300,26 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
         admin(req)
         with db.session() as conn:
             conn.execute("PRAGMA query_only=ON")
-            return JSONResponse(confirmation.review_queue(conn, details=details), headers={"Cache-Control": "private, no-store"})
+            queue = confirmation.review_queue(conn, details=details)
+            if details:
+                screenshot_ai.describe(conn, queue)
+            return JSONResponse(queue, headers={"Cache-Control": "private, no-store"})
+
+    @router.post("/api/browser-confirmation/reviews/ai")
+    def ai_review(req: Request, tasks: BackgroundTasks, enabled: bool | None = None):
+        admin(req)
+        operator = req.headers.get("x-offerpath-operator") if gateway_managed else "admin:standalone"
+        if not operator:
+            raise HTTPException(403, "Reviewer identity is required.")
+        if enabled is not None:
+            with db.session() as conn:
+                try:
+                    screenshot_ai.configure(conn, enabled, operator)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc))
+        if enabled is not False:
+            tasks.add_task(screenshot_ai.drain)
+        return {"ok": True}
 
     @router.post("/api/browser-confirmation/tabs/{tab_id}/launch")
     def browser_launch(tab_id: int, body: BrowserLaunch, req: Request):
@@ -324,11 +343,14 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
             return browser_action(status)
 
     @router.post("/api/browser-confirmation/attempts/{attempt_id}/upload")
-    def browser_upload(attempt_id: str, body: BrowserUpload, req: Request):
+    def browser_upload(attempt_id: str, body: BrowserUpload, req: Request, tasks: BackgroundTasks):
         who = bidder(req)
         with db.session() as conn:
-            return browser_action(lambda: confirmation.upload(
+            result = browser_action(lambda: confirmation.upload(
                 conn, attempt_id, who, body.grant, body.operation.hex, body.image, body.page))
+            if screenshot_ai.setting(conn):
+                tasks.add_task(screenshot_ai.drain)
+            return result
 
     @router.get("/api/browser-confirmation/tabs/{tab_id}/evidence/{evidence_id}")
     def browser_evidence(tab_id: int, evidence_id: uuid.UUID, req: Request, image: bool = False):

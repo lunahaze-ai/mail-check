@@ -15,12 +15,22 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["x"]), { headers: { "content-type": "image/png" } })))
   vi.mocked(request).mockImplementation(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") { if (refuse) throw new Error("Already reviewed."); items = items.filter(entry => !url.includes(entry.id)); return { ok: true } }
-    return { total: items.length, items, bidders: [1, 2].map(id => ({ id, name: id === 1 ? "Ann" : "Ben", removed: false, waiting: items.filter(entry => entry.bidder_id === id).length, oldest: 1000, approved_today: 0, rejected_today: 0 })) }
+    return { ai: { enabled: false, model: 'local-vision', available: true }, total: items.length, items, bidders: [1, 2].map(id => ({ id, name: id === 1 ? "Ann" : "Ben", removed: false, waiting: items.filter(entry => entry.bidder_id === id).length, oldest: 1000, approved_today: 0, rejected_today: 0 })) }
   })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetAllMocks() })
 const open = () => render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ScreenshotReviewQueue onClose={() => {}} /></ToastProvider></QueryClientProvider>)
 const posts = () => vi.mocked(request).mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url)
+
+it("keeps AI opt-in and explains its scope before enabling", async () => {
+  open()
+  const toggle = await screen.findByRole("checkbox", { name: "Auto-approve with AI" })
+  expect(toggle).toHaveProperty("checked", false)
+  expect(posts()).toEqual([])
+  await screen.findByText(/all bidders to local-vision/)
+  fireEvent.click(toggle)
+  await waitFor(() => expect(posts()).toEqual(["/api/browser-confirmation/reviews/ai?enabled=true"]))
+})
 
 it("approves only what has been seen, then moves to the next one", async () => {
   open()

@@ -11,11 +11,12 @@ import { loadScreenshot } from "./sourcing-screenshot"
 import "./screenshot-review-queue.css"
 
 type Item = {
+  ai?: string
   id: string; tab_id: number; row_id: string; bidder_id: number; received_at: number
   account: string; company: string; role: string; job_url: string | null; job_host: string; page_host: string; email: boolean
 }
 type Person = { id: number; name: string; removed: boolean; waiting: number; oldest: number | null; approved_today: number; rejected_today: number }
-type Queue = { total: number; items: Item[]; bidders: Person[] }
+type Queue = { ai?: { enabled: boolean; available: boolean; paused: boolean; model: string }; total: number; items: Item[]; bidders: Person[] }
 
 const image = (item: Item) => ({
   queryKey: ["screenshot-image", getWorkspaceIdentity(), item.id],
@@ -33,6 +34,27 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
     queryKey, queryFn: ({ signal }) => request<Queue>("/api/browser-confirmation/reviews", { signal }),
     refetchInterval: 15_000, staleTime: 0,
   })
+  const ai = queue.data?.ai
+  const [savingAI, setSavingAI] = useState(false)
+  const toggleAI = async () => {
+    setSavingAI(true)
+    try {
+      await request(`/api/browser-confirmation/reviews/ai?enabled=${!ai?.enabled}`, { method: "POST" })
+      await queue.refetch()
+    } catch {
+      toast("Could not update AI review. Check the model settings.", "error")
+    } finally { setSavingAI(false) }
+  }
+  useEffect(() => {
+    if (!ai?.enabled || !queue.data?.total) return
+    const resume = () => {
+      if (document.visibilityState === "visible")
+        void request("/api/browser-confirmation/reviews/ai", { method: "POST" }).catch(() => {})
+    }
+    resume()
+    const timer = window.setInterval(resume, 60000)
+    return () => window.clearInterval(timer)
+  }, [ai?.enabled, Boolean(queue.data?.total)])
   const [person, setPerson] = useState(bidder)
   const [selected, setSelected] = useState("")
   // Decisions leave the list at once; one that fails to save comes back.
@@ -96,6 +118,14 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
       <header className="review-queue-head">
         <DialogTitle>Review screenshots</DialogTitle>
         <DialogDescription>{queue.data ? left ? `${left.toLocaleString()} waiting, oldest first` : "Nothing waiting" : "Loading…"}</DialogDescription>
+        {ai && <div className="review-ai">
+          <label><input type="checkbox" checked={ai.enabled} disabled={savingAI || !ai.available}
+            onChange={() => void toggleAI()} /> Auto-approve with AI</label>
+          <small aria-live="polite">{!ai.available ? "Set up a vision model in Settings."
+            : ai.paused ? "Model unavailable. Retrying in 5 minutes."
+            : ai.enabled ? `${ai.model} · Uncertain cases stay here.`
+            : `Send pending and new screenshots for all bidders to ${ai.model}. Only successful submissions are approved.`}</small>
+        </div>}
       </header>
       <aside className="review-queue-side">
         <div className="review-people" role="group" aria-label="Bidder">
@@ -127,6 +157,8 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
               <dl><div><dt>Bidder</dt><dd>{names.get(current.bidder_id)}</dd></div><div><dt>Account</dt><dd>{current.account}</dd></div>
                 <div><dt>Sent</dt><dd>{timeAgo(new Date(current.received_at * 1000), now)}</dd></div></dl>
               <div className="review-facts">
+                {current.ai && <span>{current.ai === "working" ? "AI reviewing…" : current.ai === "offline" ? "AI unavailable"
+                  : current.ai === "unfinished" ? "Application unfinished" : "Needs manual review"}</span>}
                 {current.email && <span data-tone="good"><MailCheck size={14} aria-hidden="true" />Confirmation email received</span>}
                 {current.page_host && current.job_host && current.page_host !== current.job_host && <span data-tone="check"><TriangleAlert size={14} aria-hidden="true" />Taken on {current.page_host}, job is on {current.job_host}</span>}
                 {current.job_url && <a href={current.job_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" />Open job</a>}

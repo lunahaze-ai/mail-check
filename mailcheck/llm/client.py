@@ -145,7 +145,7 @@ class LLMClient:
         return self.model
 
     @shared_model_slot
-    def complete(self, system: str, user: str, *, json_mode: bool | None = None,
+    def complete(self, system: str, user: str | list[dict], *, json_mode: bool | None = None,
                  max_tokens: int = 2048, deadline: float | None = None) -> Completion:
         if json_mode is None:
             json_mode = self.use_json_mode

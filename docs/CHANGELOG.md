@@ -2,6 +2,18 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.5.1 — 2026-12-29
+
+Simpler screenshot review
+
+- AI now approves clear submission confirmations without requiring a company, job title, URL match or email receipt. Unfinished applications remain visible for review.
+
+## 5.5.0 — 2026-12-29
+
+AI screenshot review
+
+- Admins can enable automatic approval of clear submission screenshots in Job sourcing. Uncertain cases stay in Review screenshots.
+
 ## 5.4.1 — 2026-12-29
 
 More reliable Pilot pairing
