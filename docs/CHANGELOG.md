@@ -2,6 +2,12 @@
 
 Generated from releases.json. Use tools/release.py to add a release.
 
+## 5.6.0 — 2026-12-30
+
+Application answer quality
+
+- Bidders can include a form snapshot when sending a screenshot. Admins can review completion, profile consistency and writing quality separately from approval and payment.
+
 ## 5.5.13 — 2026-12-30
 
 Automatic server dependency checks

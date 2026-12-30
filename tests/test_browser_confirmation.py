@@ -94,12 +94,20 @@ def test_one_admin_action_checks_and_approves_screenshot(
     upload = {"grant": context["grant"], "image": encoded, "operation": operation, "page": capture_page}
     assert client.post(attempt + "/upload", headers=bidder, json={**upload, "page":url + "0"}).status_code == 422
     if ai_case == "upload":
+        upload["answers"] = [{"question":"Email", "kind":"contact", "value":"wrong@example.test"},
+                             {"question":"Password", "kind":"contact", "value":"private"}]
         from mailcheck import screenshot_ai as ai
         monkeypatch.setattr(ai, "target", lambda: ("http://localhost:11434","vision"))
         monkeypatch.setattr(ai, "inspect", lambda *_: {"result":"submitted"})
         assert client.post("/api/browser-confirmation/reviews/ai?enabled=true",headers=admin).status_code == 200
         assert client.post(attempt + "/upload",headers=bidder,json=upload).status_code == 200
         assert application_confirmation.row_checked(conn,tab,row)
+        details = f"{browser_path}/evidence/{operation}?quality=true"
+        assert client.get(details,headers=bidder).status_code == 403
+        report = client.get(details,headers=admin).json()["quality"]
+        assert report["level"] == "Low" and report["total"] == 1
+        conn.execute("UPDATE browser_evidence SET image=NULL WHERE id=?", (operation.replace("-",""),))
+        assert not conn.execute("SELECT * FROM application_quality").fetchall()
         return
     for _ in range(2):
         assert client.post(attempt + "/upload", headers=bidder, json=upload).json() == {"decision":"pending"}

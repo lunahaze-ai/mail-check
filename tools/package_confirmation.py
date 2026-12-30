@@ -17,6 +17,7 @@ def package(frontend):
         manifest["side_panel"]["default_path"],
         manifest["action"]["default_icon"],
         "bridge.js",
+        "answers.js",
         "frame.html",
         "frame.js",
     ]

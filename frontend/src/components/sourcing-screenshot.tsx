@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type CSSProperties} from "react"
-import {useQueryClient} from "@tanstack/react-query"
+import {useQuery, useQueryClient} from "@tanstack/react-query"
+import "./application-quality.css"
 import {Camera, Image as ImageIcon, ZoomIn, ZoomOut} from "lucide-react"
 import {getWorkspaceIdentity, request} from "@/lib/api"
 import type {ScreenshotEvidence} from "@/lib/sourcing"
@@ -51,6 +52,38 @@ export function ScreenshotLaunch({tabId, rowId, created}: {tabId: number; rowId:
     <Camera size={14}/>Open for confirmation</Button>{message && <span role="status">{message}</span>}</span>
 }
 
+type QualityReport = {
+  level: "High" | "Mid" | "Low" | "Unrated"
+  partial?: boolean; filled: number; total: number; matched: number
+  fields: {question: string; value: string; result: string}[]
+}
+
+export function ApplicationQuality({tabId, id}: {tabId: number; id: string}) {
+  const [open,setOpen] = useState(false)
+  const {data,isError} = useQuery({
+    queryKey:["answer-quality",getWorkspaceIdentity(),tabId,id],
+    queryFn:({signal})=>request<{quality:QualityReport|null}>(`/api/browser-confirmation/tabs/${tabId}/evidence/${id}?quality=true`,{signal}),
+    retry:false, gcTime:0,
+    refetchInterval:query=>query.state.data?.quality?.fields.some(f=>f.result==="Written") && query.state.dataUpdateCount < 4 ? 15000 : false,
+  })
+  const report=data?.quality
+  if (!report) return <span title="No usable answer snapshot">Quality · {isError ? "Unavailable" : data ? "Unrated" : "…"}</span>
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><button type="button" className="answer-rating" data-level={report.level}>
+      Quality · {report.level} · {report.filled}/{report.total} filled
+    </button></DialogTrigger>
+    <DialogContent className="answer-report">
+      <DialogTitle>Application quality · {report.level}</DialogTitle>
+      <DialogDescription>{report.partial && "Partial capture. "}{report.filled} of {report.total} captured fields filled · {report.matched} profile matches.
+        Only observed fields are assessed. This rating does not affect approval or payment.</DialogDescription>
+      <div className="answer-list">{report.fields.map(f=><section key={f.question}>
+        <strong>{f.question}</strong><span data-issue={["Mismatch","Required blank","Generic","Placeholder","Irrelevant","Repeated"].includes(f.result)}>{f.result === "Written" ? "Not assessed" : f.result}</span>
+        <p>{f.value === "Filled" ? "Value not collected" : f.value || "—"}</p>
+      </section>)}</div>
+    </DialogContent>
+  </Dialog>
+}
+
 export function ScreenshotReview({tabId, evidence, onReviewed}: {
   tabId: number; evidence: ScreenshotEvidence; onReviewed?: () => void
 }) {
@@ -91,7 +124,7 @@ export function ScreenshotReview({tabId, evidence, onReviewed}: {
       await request(path + "/" + decision, {method:"POST"})
       setOpen(false)
       onReviewed?.()
-      void client.invalidateQueries()
+      void client.invalidateQueries({predicate:q=>q.queryKey[0]!=="answer-quality"})
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the screenshot review.")
     } finally {setBusy(false)}
@@ -110,6 +143,7 @@ export function ScreenshotReview({tabId, evidence, onReviewed}: {
         <DialogTitle className="sr-only">Application screenshot</DialogTitle>
         <DialogDescription className="sr-only">{screenshotLabels[evidence.decision]}</DialogDescription>
         <div className="sourcing-screenshot-toolbar">
+          {open && <ApplicationQuality key={evidence.id} tabId={tabId} id={evidence.id}/>}
           {preview && <Button size="icon" variant="ghost" type="button"
             aria-label={zoomed ? "Fit screenshot" : "Zoom in"}
             title={zoomed ? "Fit screenshot" : "Zoom in"}

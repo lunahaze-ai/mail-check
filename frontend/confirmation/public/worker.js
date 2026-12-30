@@ -19,6 +19,7 @@ const expired = tab => !!tab?.attempt && tab.expires * 1000 <= Date.now()
 
 async function resetApplications() {
   const tabs = await readTabs()
+  for (const tab of Object.values(tabs)) if (tab.answerSite) void stopCollecting(tab)
   await chrome.storage.session.remove(["applicationTabs", ...Object.keys(tabs).flatMap(id => [previewSlot(id), noticeSlot(id)])])
 }
 
@@ -222,6 +223,41 @@ async function launch(message, sender, fromPanel = false) {
   } finally {launching = false}
 }
 
+function answerSite(tab) {
+  if (!tab?.attempt || !tab.path || tab.invalid || tab.unverified || expired(tab)) return
+  const url = new URL(tab.path)
+  if (url.protocol === "https:" && url.origin !== tab.offerPathOrigin) return url.origin
+}
+
+async function stopCollecting(tab) {
+  if (!tab?.documentId) return
+  await chrome.scripting.executeScript({target:{tabId:tab.tabId,documentIds:[tab.documentId]},
+    func:()=>globalThis.__offerPathStop?.()}).catch(()=>{})
+}
+
+async function collect(tab) {
+  if (!tab.answerSite || tab.answerSite !== answerSite(tab)) return
+  const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.tabId,documentIds:[tab.documentId]}, files:["answers.js"]})
+  if (frame?.documentId === tab.documentId) await storeAnswers(tab.tabId,tab.documentId,frame.result)
+}
+
+function storeAnswers(id, doc, rows) {
+  return updateAttempt(async () => {
+    const tabs = await readTabs()
+    const tab = tabs[id]
+    if (!tab?.answerSite || tab.answerSite !== answerSite(tab) || tab.documentId !== doc || !Array.isArray(rows) || !rows.length) return
+    const fields = new Map((tab.answers || []).map(row=>[row.question.toLowerCase(),row]))
+    for (const row of rows) fields.set(row.question.toLowerCase(),row)
+    const latest = [...fields.values()].slice(0,100)
+    tab.partial = !!tab.partial || fields.size > 100 || JSON.stringify(latest).length > 24000
+    while(JSON.stringify(latest).length > 24000) latest.pop()
+    if (JSON.stringify(tab.answers)!==JSON.stringify(latest)) {
+      tab.answers = latest
+      await write("applicationTabs",tabs)
+    }
+  })
+}
+
 async function navigate(details) {
   if (details.frameId !== 0 || details.documentLifecycle !== "active") return
   const tabs = await readTabs()
@@ -244,7 +280,15 @@ async function navigate(details) {
     posting:context.posting || (invalid ? undefined : posting(outcome.path)),
     unverified:!invalid && outcome.unverified,
     invalid, invalidReason:invalid ? "posting" : undefined}
+  const next = tabs[details.tabId]
+  if (next.answerSite && next.answerSite !== answerSite(next)) {
+    void stopCollecting(next)
+    delete next.answerSite
+    delete next.answers
+    delete next.partial
+  }
   await write("applicationTabs", tabs)
+  if (next.answerSite) void collect(next).catch(()=>{})
 }
 
 function trackNavigation(details) {
@@ -293,7 +337,7 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(details => {
     if (!source || source.standalone || source.invalid || expired(source) || tabs[details.tabId]) return
     const tab = await chrome.tabs.get(details.tabId).catch(() => null)
     if (!tab) return
-    const {path, documentId, preview, unverified, ...inherited} = source
+    const {path, documentId, preview, unverified, answers, partial, answerSite:priorSite, ...inherited} = source
     tabs[details.tabId] = {...inherited, tabId:details.tabId, windowId:tab.windowId, path:null, documentId:null, followed:true}
     await write("applicationTabs", tabs)
     await record(source, {...details, tabId:details.tabId}, {verdict:"follow", reason:"opened-from-job-tab"})
@@ -331,6 +375,7 @@ async function capture(context, fromPanel = false) {
   activeCapture = captureState
   try {
     await checkDocument(context)
+    await collect(context).catch(()=>{})
     let streamId
     try {
       streamId = await chrome.tabCapture.getMediaStreamId({targetTabId:context.tabId})
@@ -354,7 +399,7 @@ async function capture(context, fromPanel = false) {
       if (!frame?.image) throw new Error(frame?.error || "Chrome did not return a screenshot. Capture it again.")
       try {
         await chrome.storage.session.set({[previewSlot(context.tabId)]:{
-          attempt:context.attempt, key:crypto.randomUUID(), image:frame.image, mime:frame.mime, page:context.path,
+          attempt:context.attempt, key:crypto.randomUUID(), answers:current.answers, partial:current.partial, image:frame.image, mime:frame.mime, page:context.path,
         }})
       } catch (error) {
         if (/quota|storage limit/i.test(error.message)) {
@@ -439,6 +484,42 @@ async function panel(message) {
       notice = error.message
     }
   }
+  if (message.type === "answers-on" || message.type === "answers-off") {
+    if (!message.key) throw new Error("Reopen this application first.")
+    if (!linked || !context?.attempt || context.attempt !== message.key) throw new Error("Application changed.")
+    const tab = await updateAttempt(async () => {
+      const current = await readTabs()
+      const t = current[browserTabId]
+      if (t?.attempt !== message.key || t.documentId !== context.documentId) throw new Error("Application changed.")
+      delete t.answers
+      delete t.partial
+      delete t.answerSite
+      if (message.type === "answers-on") {
+        if (!message.origin || message.origin !== answerSite(t)) throw new Error("Open the application form first.")
+        t.answerSite = message.origin
+      }
+      await write("applicationTabs",current)
+      await chrome.storage.session.remove(previewSlot(browserTabId))
+      return t
+    })
+    if (!tab.answerSite) await stopCollecting(tab)
+    else {
+      try { await collect(tab) }
+      catch {
+        await updateAttempt(async () => {
+          const latest = await readTabs()
+          const t = latest[tab.tabId]
+          if (t?.attempt === tab.attempt && t.documentId === tab.documentId) {
+            delete t.answerSite
+            delete t.answers
+            await write("applicationTabs",latest)
+          }
+        })
+        throw new Error("Cannot read this form. Screenshot capture is still available.")
+      }
+    }
+    return {ok:true}
+  }
   if (message.type === "focus-current") {
     const tab = context && await chrome.tabs.get(context.tabId).catch(() => null)
     if (!tab || !await focusTab(tab)) throw new Error("This application tab is closed.")
@@ -484,13 +565,24 @@ async function panel(message) {
   const openJobs = Object.values(tabs).filter(tab => !tab.standalone && !tab.invalid && !expired(tab))
     .map(tab => ({tabId:tab.sourcingTab, rowId:tab.rowId}))
   const currentPreview = context && !invalid && preview?.attempt === context.attempt ? preview : undefined
-  const tabState = {browserTabId, openJobs, current, invalid, invalidReason, waitingForPage, unverified:!!context?.unverified && !invalid}
+  const tabState = {answerOrigin:answerSite(context), answerKey:context?.attempt, collecting:!!context?.answerSite || !!currentPreview?.answers?.length,
+    fieldCount:(currentPreview || context)?.answers?.length || 0, partial:!!(currentPreview || context)?.partial, browserTabId, openJobs, current, invalid, invalidReason, waitingForPage, unverified:!!context?.unverified && !invalid}
   if (!context?.attempt) return {connected:!!linked, notice, origin, ...colors, ...tabState,
     url:context?.url, queue_attempt:!!context?.queue_attempt, local_only:!!context}
   if (message.type === "upload") {
     if (!currentPreview || message.key !== currentPreview.key) throw new Error("Capture a screenshot again.")
     const {attempt, key, image, page} = currentPreview
-    const result = await bridge(linked, "upload", {attempt, key, image, page, grant:context.grant})
+    const result = await bridge(linked, "upload", {attempt, key, image, page, answers:currentPreview.answers, partial:currentPreview.partial, grant:context.grant})
+    await updateAttempt(async () => {
+      const latest = await readTabs()
+      if (latest[browserTabId]?.attempt === context.attempt) {
+        delete latest[browserTabId].partial
+        delete latest[browserTabId].answers
+        delete latest[browserTabId].answerSite
+        await write("applicationTabs",latest)
+      }
+    })
+    if (context.answerSite) await stopCollecting(context)
     await write(statusSlot(context.attempt), {decision:result.decision, completed:!!result.completed})
     await clearPreview(browserTabId, key)
     return {decision:result.decision, ...(result.completed ? {completed:true} : {})}
@@ -519,6 +611,10 @@ async function panel(message) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.target === "offerpath-frame") return
+  if (message?.type === "answer-snapshot" && sender.frameId === 0 && sender.tab && sender.documentId) {
+    storeAnswers(sender.tab.id,sender.documentId,message.rows).then(()=>respond(true),()=>respond(false))
+    return true
+  }
   if (message?.type === "appearance") {
     syncAppearance(message, sender).then(() => respond({ok:true}), () => respond({ok:false}))
     return true

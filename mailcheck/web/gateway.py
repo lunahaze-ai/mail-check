@@ -661,7 +661,8 @@ def create_gateway(*,allowed_hosts=None,secure_cookies=False,max_workspaces=4,st
         if global_settings and not identity['is_owner']:raise HTTPException(403,'Settings are managed by the owner.')
         target='legacy' if global_settings else identity['workspace_id']
         if normalized.startswith('api/browser-confirmation/attempts/'):
-            limit = 1_410_000
+            # Allow the bounded answer snapshot alongside a full-size image.
+            limit = 1_490_000 if normalized.endswith("/upload") else 1_410_000
             buffered = bytearray()
             async for chunk in request.stream():
                 if len(buffered) + len(chunk) > limit:

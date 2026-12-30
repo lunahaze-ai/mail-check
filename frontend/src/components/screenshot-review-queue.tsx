@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useToast } from "@/components/common"
 import { screenshotReviewCountsKey } from "./sourcing-review-counts"
-import { loadScreenshot } from "./sourcing-screenshot"
+import { ApplicationQuality, loadScreenshot } from "./sourcing-screenshot"
 import "./screenshot-review-queue.css"
 
 type Item = {
@@ -110,7 +110,7 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest?.("input,textarea,select")) return
+      if (document.querySelector(".answer-report") || event.repeat || event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest?.("input,textarea,select")) return
       const key = event.key.toLowerCase()
       const run = key === "a" ? () => void decide("accept") : key === "r" ? () => void decide("reject") : key === "z" ? () => setZoomed(value => !value)
         : key === "j" || (key === "arrowdown" && !zoomed) ? () => move(1) : key === "k" || (key === "arrowup" && !zoomed) ? () => move(-1) : null
@@ -137,7 +137,7 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
             onChange={() => void toggleAI()} /> Auto-approve with AI</label>
           <small aria-live="polite">{!ai.available ? "Set up a model in Settings."
             : ai.warning ? ai.warning
-            : ai.enabled ? `${ai.model} · Filled applications and final reviews count as proof of work.`
+            : ai.enabled ? `${ai.model} · Filled applications and final reviews count as proof of work. Local AI can also rate written answers separately.`
             : `Send pending and new screenshots for all bidders to ${ai.model}. Approves filled applications, final reviews and submission confirmations. Unclear cases stay here.`}</small>
         </div>}
       </header>
@@ -171,6 +171,7 @@ export default function ScreenshotReviewQueue({ bidder = 0, onClose, onOpenJob }
               <dl><div><dt>Bidder</dt><dd>{names.get(current.bidder_id)}</dd></div><div><dt>Account</dt><dd>{current.account}</dd></div>
                 <div><dt>Sent</dt><dd>{timeAgo(new Date(current.received_at * 1000), now)}</dd></div></dl>
               <div className="review-facts">
+                <ApplicationQuality key={current.id} tabId={current.tab_id} id={current.id}/>
                 {current.ai && <span aria-live="polite" data-tone={current.ai_error ? "check" : undefined}>
                   {current.ai === "working" ? "AI reviewing…" : current.ai === "queued" ? "Retry queued"
                     : current.ai_error ? current.ai_error + (current.retry_at

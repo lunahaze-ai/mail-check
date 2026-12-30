@@ -442,7 +442,9 @@ describe("capturing while applying", () => {
     })
     Object.assign(chrome.runtime, {sendMessage:async () => ({image:"frame"})})
     context.crypto = {randomUUID:() => "preview-key"}
-
+    const rows = [{question:"Name",kind:"contact",value:"Test Name"}]
+    Object.assign(chrome, {scripting:{executeScript:async()=>[{documentId:"account",result:rows}]}})
+    await context.panel({type:"answers-on",key:"started",origin:"https://accounts.acme.test"})
     expect(await context.panel({type:"capture"})).toEqual({ok:true})
     const capturedPage = "https://accounts.acme.test/create"
     expect(await context.panel({type:"state"})).toMatchObject({preview:{key:"preview-key", image:"frame", page:capturedPage}})
@@ -454,7 +456,7 @@ describe("capturing while applying", () => {
     chrome.tabs.sendMessage.mockResolvedValueOnce({decision:"pending", completed:false})
     expect(await context.panel({type:"upload", key:"preview-key"})).toEqual({decision:"pending"})
     expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(2, expect.objectContaining({
-      operation:"upload", page:capturedPage,
+      operation:"upload", page:capturedPage, answers:rows,
     }), {documentId:"paired"})
   })
 })

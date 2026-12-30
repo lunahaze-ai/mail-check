@@ -344,7 +344,7 @@ def clean_image(encoded):
     raise ValueError("Use a valid static WebP screenshot up to 1 MiB.")
 
 
-def upload(conn, attempt_id, bidder_id, grant, operation, encoded, page):
+def upload(conn, attempt_id, bidder_id, grant, operation, encoded, page, answers=None, partial=False):
     image = clean_image(encoded)
     digest = _digest(image)
     with db.atomic_write(conn):
@@ -387,6 +387,15 @@ def upload(conn, attempt_id, bidder_id, grant, operation, encoded, page):
             raise FileExistsError("The screenshot review queue or storage is full.")
         conn.execute("""INSERT INTO browser_evidence(id,attempt_id,digest,image,received_at,capture_page)
                      VALUES(?,?,?,?,?,?)""", (operation, attempt_id, digest, image, now, page))
+        if answers:
+            # Isolate optional scoring errors from the evidence transaction.
+            try:
+                from . import application_quality
+                with db.atomic_write(conn):
+                    application_quality.save(conn, operation, attempt, answers, now, partial)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("Answer snapshot skipped | type=%s", type(exc).__name__)
         return {"decision": "pending"}
 
 

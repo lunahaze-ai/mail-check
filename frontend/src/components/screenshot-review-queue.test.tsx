@@ -78,3 +78,15 @@ it("retries only the selected failed screenshot", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry now" }))
   await waitFor(() => expect(posts()).toContain("/api/browser-confirmation/reviews/ai?retry_id=a1"))
 })
+
+it("keeps quality review separate from approval keyboard shortcuts",async()=>{
+  const original = vi.mocked(request).getMockImplementation()!
+  vi.mocked(request).mockImplementation(async (url,init)=>url.endsWith("?quality=true") ? {quality:{
+    level:"Low",total:1,filled:1,matched:0,fields:[{question:"Email",value:"wrong@example.org",result:"Mismatch"}]
+  }} : original(url,init))
+  open()
+  fireEvent.click(await screen.findByRole("button",{name:/Quality · Low/}))
+  await screen.findByText("Mismatch")
+  fireEvent.keyDown(window,{key:"a"})
+  expect(posts()).toEqual([])
+})

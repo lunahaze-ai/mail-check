@@ -86,7 +86,7 @@ if (!globalThis.offerPathConfirmationBridge) {
       } else if (["status","upload"].includes(message.operation) && /^[a-f0-9]{32}$/.test(message.attempt)) {
         endpoint = `${base}/attempts/${message.attempt}/${message.operation}`
         body = {grant:message.grant}
-        if (message.operation === "upload") Object.assign(body, {operation:message.key, image:message.image, page:message.page})
+        if (message.operation === "upload") Object.assign(body, {operation:message.key, image:message.image, page:message.page, answers:message.answers, partial:message.partial})
       } else throw new Error("Unsupported OfferPath action.")
       const response = await fetch(endpoint, {method:body ? "POST" : "GET", cache:"no-store", headers: {
         "Content-Type":"application/json", "X-OfferPath-Workspace":session.workspace_id,

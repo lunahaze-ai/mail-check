@@ -13,6 +13,7 @@ import {Button} from "@/components/ui/button"
 import "./panel.css"
 
 type Status = {
+  answerOrigin?: string; answerKey?: string; collecting?: boolean; fieldCount?: number; partial?: boolean
   connected?: boolean
   origin?: string
   candidate?: string
@@ -51,6 +52,7 @@ type ActivationListener = (info: {tabId: number; windowId: number}) => void
 type StorageListener = (changes: Record<string, unknown>, area: string) => void
 const extension = (globalThis as typeof globalThis & {chrome?: {
   runtime?: {sendMessage: (message: Message) => Promise<Status & Queue & {entries?: Diagnostic[]}>; getManifest?: () => {version:string; action?: {default_icon?: string}}}
+  permissions?: {request: (options:{origins:string[]})=>Promise<boolean>}
   windows?: {getCurrent: () => Promise<{id?: number}>}
   tabs?: {onActivated: {addListener: (listener: ActivationListener) => void; removeListener: (listener: ActivationListener) => void}}
   storage?: {onChanged: {addListener: (listener: StorageListener) => void; removeListener: (listener: StorageListener) => void}}
@@ -372,7 +374,7 @@ export function Panel() {
       window.setTimeout(() => setDiagnosticsCopied(false), 2_000)
     } catch { setError("Could not copy. Select the text and copy it manually.") }
   }
-  const act = async (type: "capture" | "upload" | "discard" | "return-job" | "focus-current" | "relink") => {
+  const act = async (type: "answers-on" | "answers-off" | "capture" | "upload" | "discard" | "return-job" | "focus-current" | "relink") => {
     if (switchingTabs) return
     if (type === "capture" || type === "upload" || type === "focus-current") setShowQueue(false)
     statusSequence.current++
@@ -381,7 +383,9 @@ export function Panel() {
     setCaptureHint(undefined)
     try {
       const browserTabId = status.browserTabId
-      const result = await send({type, key:status.preview?.key, ...(browserTabId == null ? {} : {browserTabId})})
+      if (type === "answers-on" && !await extension?.permissions?.request({origins:[status.answerOrigin+"/*"]}))
+        throw new Error("Site access was declined. You can still send a screenshot.")
+      const result = await send({type, origin:status.answerOrigin, key:type.startsWith("answers-") ? status.answerKey : status.preview?.key, ...(browserTabId == null ? {} : {browserTabId})})
       if (result?.error) {
         if (type === "capture") {
           if (status.browserTabId === activeTabId.current) setCaptureHint({message:result.error, code:result.code})
@@ -449,6 +453,14 @@ export function Panel() {
         <Button type="button" size="sm" variant={sendAvailable ? "default" : "outline"} disabled={busy || !sendAvailable}
           onClick={() => void act("upload")}><Send size={14} aria-hidden="true"/>Send screenshot</Button>
       </div>}
+      {showScreenshotActions && captureAvailable && (status.collecting || (status.answerOrigin && !status.preview)) &&
+        <div style={{padding:"6px 14px",fontSize:12,lineHeight:1.5}}>
+          <button type="button" disabled={busy} style={{color:"var(--primary)",cursor:"pointer",fontWeight:600}}
+            onClick={()=>void act(status.collecting ? "answers-off" : "answers-on")}>
+            {status.collecting ? "Stop & clear" : "Include answers"}
+          </button> · {status.collecting ? (status.fieldCount || 0)+" fields captured"+(status.partial ? " · Partial" : "") : "Optional for this job"}
+          <div>Shares contact details, written responses and field completion with admins for quality review when you send. {status.preview && "Clearing also discards the preview."}</div>
+        </div>}
       {showCaptureGuide && <ToolbarGuide capture/>}
       {status.connected && <div className="confirmation-location-updates" role="status" aria-atomic="true">
         {locationRestored && <div className="confirmation-location-restored">

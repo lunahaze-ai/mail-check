@@ -240,7 +240,7 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
             except ValueError as exc:
                 raise HTTPException(400, str(exc))
 
-    from .. import application_confirmation as confirmation, manual_applications
+    from .. import application_confirmation as confirmation, manual_applications, application_quality
     import time
 
     class BrowserLaunch(BaseModel):
@@ -253,6 +253,8 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
         grant: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
     class BrowserUpload(BrowserGrant):
+        answers: object = None
+        partial: object = False
         operation: uuid.UUID
         image: str = Field(min_length=1, max_length=1_398_104)
         page: str = Field(max_length=512)
@@ -351,13 +353,15 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
         who = bidder(req)
         with db.session() as conn:
             result = browser_action(lambda: confirmation.upload(
-                conn, attempt_id, who, body.grant, body.operation.hex, body.image, body.page))
+                conn, attempt_id, who, body.grant, body.operation.hex, body.image, body.page, body.answers, body.partial is True))
             if screenshot_ai.setting(conn):
                 tasks.add_task(screenshot_ai.drain)
+                if body.answers and result.get("decision") == "pending":
+                    tasks.add_task(application_quality.assess, body.operation.hex)
             return result
 
     @router.get("/api/browser-confirmation/tabs/{tab_id}/evidence/{evidence_id}")
-    def browser_evidence(tab_id: int, evidence_id: uuid.UUID, req: Request, image: bool = False):
+    def browser_evidence(tab_id: int, evidence_id: uuid.UUID, req: Request, image: bool = False, quality: bool = False):
         admin(req)
         with db.session() as conn:
             owned(conn, tab_id, req)
@@ -365,6 +369,9 @@ def install(app, frontend_page, secure_cookies, *, gateway_managed=False):
             if row is None:
                 raise HTTPException(404, "Screenshot not found.")
             available = row["image"] is not None and row["received_at"] > time.time() - confirmation.IMAGE_TTL
+            if quality:
+                report = application_quality.load(conn, evidence_id.hex) if available else None
+                return JSONResponse({"quality": report}, headers={"Cache-Control": "private, no-store"})
             if image:
                 if not available:
                     raise HTTPException(410, "This screenshot has expired.")
