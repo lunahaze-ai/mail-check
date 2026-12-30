@@ -103,7 +103,7 @@ def main():
     notes = "\n".join(f"- {note}" for note in args.note) + f"""
 
 **Install:** download `OfferPath-Setup-{version}.exe` and run it. Installed copies update automatically. \
-The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway**."""
+The installer is unsigned. Keep Windows protections enabled. If you see a security warning, stop and report it."""
     body = {"tag_name": tag, "target_commitish": head, "name": f"OfferPath Desktop {version}",
             "body": notes, "draft": True, "prerelease": False}
     # A draft left by a failed run has no tag yet, so it only shows in the list.
@@ -119,7 +119,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn: choose **
         if asset:  # a partial or older file in our own draft
             call("DELETE", f"{API}/releases/assets/{asset['id']}")
         asset = call("POST", f"{upload}?name={urllib.parse.quote(file.name)}", Progress(file))
-        if asset["state"] != "uploaded" or asset.get("digest", wanted) != wanted:
+        if asset["state"] != "uploaded" or asset.get("digest") != wanted:
             sys.exit(f"{file.name} did not arrive intact; nothing was published. Run the same command again.")
         print("uploaded", asset["name"], asset["size"])
     # Publish only once every file is attached, so no app sees a half-uploaded update.

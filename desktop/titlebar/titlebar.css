@@ -8,6 +8,12 @@ button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 /* 138px on the right belongs to Windows' own minimize, maximize and close buttons. */
 #bar { height:36px; display:flex; align-items:center; padding:0 146px 0 12px; background:var(--bg); border-bottom:1px solid var(--line); -webkit-app-region:drag }
 #bar > img { margin-right:8px; flex:none }
+@media (min-width: 900px) {
+  .wordmark { flex:none; width:75px; height:14px; margin-right:12px;
+    background:linear-gradient(90deg,var(--text) 53%,var(--accent) 53%);
+    mask:url("./offerpath-wordmark.svg") center/contain no-repeat }
+}
+@media (forced-colors: active) { .wordmark { forced-color-adjust:none; background:CanvasText } }
 #menus, .nav { display:flex; align-items:center; flex:none }
 #menus button { height:26px; padding:0 9px; border-radius:5px; color:var(--muted) }
 #menus button:hover, #menus button[aria-expanded=true] { background:var(--hover); color:var(--text) }
