@@ -1,0 +1,23 @@
+name: Publish Desktop 1.7.3
+on:
+  push:
+    branches: [publish-desktop-173]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          set -eu
+          cat installer.part* > OfferPath-Setup-1.7.3.exe
+          sha256sum -c SHA256SUMS.txt
+          gh release create desktop-v1.7.3 --verify-tag --draft --title "OfferPath Desktop 1.7.3" --notes-file notes.md OfferPath-Setup-1.7.3.exe OfferPath-Setup-1.7.3.exe.blockmap latest.yml
+          gh api repos/lunahaze-ai/mail-check/releases --jq '.[] | select(.tag_name=="desktop-v1.7.3") | .assets[] | (.digest | sub("^sha256:"; "")) + "  " + .name' > uploaded.txt
+          diff <(sort SHA256SUMS.txt) <(sort uploaded.txt)
+          gh release edit desktop-v1.7.3 --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
